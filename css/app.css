@@ -352,3 +352,20 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .msg-a .msg{max-width:100%}
 .auth-hero{place-items:end center;background:linear-gradient(160deg,#ff6a1f,#e63e00)}
 .auth-hero img{width:auto;height:min(44dvh,380px);margin:0;object-fit:contain}
+
+/* v8: barra de baixo encostada no fim da tela (iPhone instalado) */
+#app:not([hidden]){bottom:calc(-1 * var(--vfix, 0px))}
+/* Como fazer: início e fim lado a lado */
+.demo2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;background:#141417;border-radius:18px;padding:8px}
+.demo2 figure{margin:0;position:relative;border-radius:12px;overflow:hidden;aspect-ratio:8/9;background:#1c1c1f}
+.demo2 img{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+.demo2 figcaption{position:absolute;left:6px;top:6px;display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.62);color:#fff;font:700 12px/1 Inter,sans-serif;border-radius:999px;padding:4px 9px 4px 4px;backdrop-filter:blur(6px)}
+.demo2 figcaption b{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--or);font-size:11px}
+.demo2 .arr{color:var(--or);font:800 26px/1 'Barlow Condensed',sans-serif}
+/* seletor de estilo do 3D */
+.stylechips{display:flex;gap:6px;overflow-x:auto;margin:8px 0 2px;scrollbar-width:none}
+.stylechips::-webkit-scrollbar{display:none}
+.stylechips button{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line,#2a2a2e);background:var(--surf2);color:inherit;border-radius:999px;padding:6px 11px;font:600 12.5px Inter,sans-serif}
+.stylechips button.on{border-color:var(--or);color:var(--or)}
+.stylechips .sw{width:12px;height:12px;border-radius:50%}
+.sw-manequim{background:#5d6570}.sw-holo{background:#22d3ee;box-shadow:0 0 6px #22d3ee}.sw-anatomico{background:linear-gradient(135deg,#d9a786 50%,#9b3b33 50%)}.sw-xray{background:rgba(191,227,255,.35);border:1px solid #bfe3ff}
