@@ -373,3 +373,8 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 html,body{background:var(--surf)}
 #app .tabs{background:var(--surf);backdrop-filter:none;-webkit-backdrop-filter:none}
 .lock,.auth{background:var(--bg)}
+
+/* v10: app instalado ocupa a altura física da tela */
+html.sa #app:not([hidden]){top:0;bottom:auto;height:var(--apph,100%)}
+html.sa #app .tabs{padding-bottom:calc(6px + var(--padb,0px))}
+html.sa #app .composer{bottom:calc(66px + var(--padb,0px))}
