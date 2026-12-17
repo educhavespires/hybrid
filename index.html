@@ -57,6 +57,7 @@
  function Y(x){return H/2-wave(x)*H*.42;}
  function frame(now){
   if(!window.__splashOn)return;
+  window.__sf=(window.__sf||0)+1;
   var t=now-t0,k=Math.floor(t/PER),ph=(t%PER)/PER;
   ctx.clearRect(0,0,W,H);
   ctx.lineCap='round';ctx.lineJoin='round';
@@ -178,5 +179,18 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
 <script type="module" src="js/app.js"></script>
+<div id="diag" style="position:fixed;z-index:9999;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 4px);background:rgba(255,230,0,.95);color:#000;font:600 11px/1.35 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap"></div>
+<script>
+/* DIAGNÓSTICO TEMPORÁRIO */
+(function(){var el=document.getElementById('diag'),pr=document.createElement('div');pr.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden';document.body.appendChild(pr);
+function r(id){var e=document.getElementById(id);if(!e||e.hidden)return'-';var b=e.getBoundingClientRect();return Math.round(b.top)+'..'+Math.round(b.bottom);}
+function up(){var cs=getComputedStyle(pr),d=document.documentElement,vv=window.visualViewport;
+el.textContent='DIAG v14 | sa='+((matchMedia('(display-mode: standalone)').matches?'mm':'')+(navigator.standalone?'+ns':''))+' cls='+d.className+
+'\ninner='+innerWidth+'x'+innerHeight+' screen='+screen.width+'x'+screen.height+' vv='+(vv?Math.round(vv.width)+'x'+Math.round(vv.height):'-')+' client='+d.clientHeight+
+'\nsafe top='+cs.paddingTop+' bot='+cs.paddingBottom+' apph='+(d.style.getPropertyValue('--apph')||'-')+' dpr='+devicePixelRatio+
+'\nboot='+r('boot')+' app='+r('app')+' auth='+r('auth')+' frames='+(window.__sf||0)+' animate='+(!!document.body.animate)+
+'\n'+(navigator.userAgent.match(/OS [\d_]+/)||[''])[0];}
+up();setInterval(up,500);})();
+</script>
 </body>
 </html>
