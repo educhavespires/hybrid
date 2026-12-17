@@ -353,8 +353,6 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .auth-hero{place-items:end center;background:linear-gradient(160deg,#ff6a1f,#e63e00)}
 .auth-hero img{width:auto;height:min(44dvh,380px);margin:0;object-fit:contain}
 
-/* v8: barra de baixo encostada no fim da tela (iPhone instalado) */
-#app:not([hidden]){bottom:calc(-1 * var(--vfix, 0px))}
 /* Como fazer: início e fim lado a lado */
 .demo2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;background:#141417;border-radius:18px;padding:8px}
 .demo2 figure{margin:0;position:relative;border-radius:12px;overflow:hidden;aspect-ratio:8/9;background:#1c1c1f}
@@ -369,3 +367,9 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .stylechips button.on{border-color:var(--or);color:var(--or)}
 .stylechips .sw{width:12px;height:12px;border-radius:50%}
 .sw-manequim{background:#5d6570}.sw-holo{background:#22d3ee;box-shadow:0 0 6px #22d3ee}.sw-anatomico{background:linear-gradient(135deg,#d9a786 50%,#9b3b33 50%)}.sw-xray{background:rgba(191,227,255,.35);border:1px solid #bfe3ff}
+
+/* v9: barra de baixo colada no fim da tela.
+   O fundo da página passa a ser a cor da barra: qualquer sobra que o iPhone deixe abaixo do app vira continuação da barra. */
+html,body{background:var(--surf)}
+#app .tabs{background:var(--surf);backdrop-filter:none;-webkit-backdrop-filter:none}
+.lock,.auth{background:var(--bg)}
