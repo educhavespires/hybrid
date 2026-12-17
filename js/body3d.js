@@ -39,8 +39,21 @@ const BASE = [
   [C, [.1, .68, 0], [.072, .34], null, 1], [C, [.1, .29, 0], [.05, .34], null, 1], ['box', [.1, .035, .035], [.08, .05, .2], null, 1],
 ];
 
+// estilos visuais do boneco
+export const STYLES = {
+  manequim: { name: 'Manequim', base: { color: 0x343a44, roughness: .55, metalness: .25 },
+    off: { c: 0x5d6570 }, sec: { c: 0xffa564, e: 0x7a3a10, ei: .4 }, on: { c: 0xfc4c02, e: 0xfc4c02, ei: .55 }, ring: 0xfc4c02 },
+  holo: { name: 'Holograma', base: { color: 0x22d3ee, wireframe: true, transparent: true, opacity: .28, emissive: 0x22d3ee, emissiveIntensity: .6 },
+    off: { c: 0x22d3ee, op: .18, wf: 1, e: 0x0e7490, ei: .5 }, sec: { c: 0xffa564, e: 0xff8a3d, ei: .6, op: .85 }, on: { c: 0xfc4c02, e: 0xfc4c02, ei: .9 }, ring: 0x22d3ee },
+  anatomico: { name: 'Anatômico', base: { color: 0xd9a786, roughness: .7, metalness: 0 },
+    off: { c: 0x9b3b33 }, sec: { c: 0xe8743c, e: 0x7a2a10, ei: .35 }, on: { c: 0xff3b1f, e: 0xff3b1f, ei: .6 }, ring: 0xff3b1f },
+  xray: { name: 'Raio-X', base: { color: 0xbfe3ff, transparent: true, opacity: .2, roughness: .1, metalness: .1, depthWrite: false, emissive: 0x4a90e2, emissiveIntensity: .35 },
+    off: { c: 0xcfe3f7, op: .3, e: 0x4a90e2, ei: .25 }, sec: { c: 0xffa564, e: 0xff8a3d, ei: .5, op: .9 }, on: { c: 0xfc4c02, e: 0xfc4c02, ei: .8 }, ring: 0xbfe3ff },
+};
+
 let three = null;
-export function mountBody(el, { primary = [], secondary = [], auto = true } = {}) {
+export function mountBody(el, { primary = [], secondary = [], auto = true, style = 'manequim' } = {}) {
+  const ST = STYLES[style] || STYLES.manequim;
   const W = () => el.clientWidth, H = () => el.clientHeight;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(W(), H());
@@ -53,7 +66,7 @@ export function mountBody(el, { primary = [], secondary = [], auto = true } = {}
   const rim = new THREE.DirectionalLight(0xff7a3d, 1.2); rim.position.set(-2, 1, -3); scene.add(rim);
 
   const body = new THREE.Group(); body.position.y = -.9; scene.add(body);
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x343a44, roughness: .55, metalness: .25 });
+  const baseMat = new THREE.MeshStandardMaterial(ST.base);
   const geo = (f, d) => f === S ? new THREE.SphereGeometry(1, 32, 24) : f === C ? new THREE.CapsuleGeometry(d[0], d[1], 10, 24) : new THREE.BoxGeometry(...d);
   const place = (m, f, p, d, rz, sx = 1) => { m.position.set(p[0] * sx, p[1], p[2]); if (f === S) m.scale.set(...d); if (rz) m.rotation.z = rz * sx; };
   for (const [f, p, d, sc, mir] of BASE) for (const sx of mir ? [1, -1] : [1]) {
@@ -61,11 +74,11 @@ export function mountBody(el, { primary = [], secondary = [], auto = true } = {}
   }
   const meshes = [];
   for (const [g, f, p, d, rz, mir] of PARTS) for (const sx of mir ? [1, -1] : [1]) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x5d6570, roughness: .45, metalness: .15, emissive: 0x000000 });
+    const mat = new THREE.MeshStandardMaterial({ color: ST.off.c, roughness: .45, metalness: .15, emissive: 0x000000, transparent: true });
     const m = new THREE.Mesh(geo(f, d), mat); place(m, f, p, d, rz, sx); m.userData.g = g; body.add(m); meshes.push(m);
   }
   // anel "tech" no chão
-  const ring = new THREE.Mesh(new THREE.RingGeometry(.42, .44, 64), new THREE.MeshBasicMaterial({ color: 0xfc4c02, transparent: true, opacity: .55, side: THREE.DoubleSide }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.42, .44, 64), new THREE.MeshBasicMaterial({ color: ST.ring, transparent: true, opacity: .55, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = .002; body.add(ring);
   const ring2 = new THREE.Mesh(new THREE.RingGeometry(.52, .525, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .15, side: THREE.DoubleSide }));
   ring2.rotation.x = -Math.PI / 2; ring2.position.y = .002; body.add(ring2);
@@ -81,17 +94,17 @@ export function mountBody(el, { primary = [], secondary = [], auto = true } = {}
     const P = new Set(p), Q = new Set(s);
     for (const m of meshes) {
       const g = m.userData.g, on = P.has(g), sec = !on && Q.has(g);
-      m.material.color.setHex(on ? 0xfc4c02 : sec ? 0xffa564 : 0x5d6570);
-      m.material.emissive.setHex(on ? 0xfc4c02 : sec ? 0x7a3a10 : 0x000000);
-      m.material.emissiveIntensity = on ? .55 : sec ? .4 : 0;
-      m.userData.pulse = on;
+      const k = on ? ST.on : sec ? ST.sec : ST.off, mt = m.material;
+      mt.color.setHex(k.c); mt.emissive.setHex(k.e || 0); mt.emissiveIntensity = k.ei || 0;
+      mt.opacity = k.op ?? 1; mt.wireframe = !!k.wf; mt.depthWrite = (k.op ?? 1) > .5; mt.needsUpdate = true;
+      m.userData.pulse = on; m.userData.ei = k.ei || 0; m.renderOrder = on || sec ? 2 : 1;
     }
   }
   paint(primary, secondary);
   function loop() {
     raf = requestAnimationFrame(loop); t += .016;
     if (spin) body.rotation.y += .006; else if (!drag && Math.abs(vel) > .0005) { body.rotation.y += vel; vel *= .94; }
-    for (const m of meshes) if (m.userData.pulse) m.material.emissiveIntensity = .45 + Math.sin(t * 3) * .2;
+    for (const m of meshes) if (m.userData.pulse) m.material.emissiveIntensity = m.userData.ei * (.82 + Math.sin(t * 3) * .3);
     renderer.render(scene, cam);
   }
   loop();

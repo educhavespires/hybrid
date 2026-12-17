@@ -297,7 +297,7 @@ function openExercise(p, id) {
   const [mp, ms] = musclesOf(e);
   openSheet(`<div class="vtabs"><button class="on" data-vt="3d">Músculos 3D</button>${e.img ? '<button data-vt="ph">Como fazer</button>' : ''}</div>
   <div class="b3d" id="b3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para os lados para girar</span></div>
-  ${e.img ? `<div class="demo" id="phView" hidden><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><img class="b" src="${exImg(e, 1)}" alt="Posição final"><span class="lbl">Início ⇄ fim</span></div>` : ''}
+  ${e.img ? `<div class="demo2" id="phView" hidden><figure><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><figcaption><b>1</b> Início</figcaption></figure><span class="arr">›</span><figure><img src="${exImg(e, 1)}" alt="Posição final: ${esc(e.pt)}"><figcaption><b>2</b> Fim</figcaption></figure></div>` : ''}
   ${musLegend(mp, ms)}
   <h2 class="disp" style="font-size:30px;margin-top:14px">${esc(e.pt)}</h2><p class="muted">${esc(e.en || '')}</p>
   <div class="stats4" style="margin-top:12px"><div><small>Séries</small><b>${e.sets}</b></div><div><small>Reps</small><b>${esc(e.r)}</b></div><div><small>Carga</small><b>${esc(e.load || '—')}</b></div><div><small>Descanso</small><b>${esc(p.rest.replace(' s', 's'))}</b></div></div>
@@ -307,7 +307,7 @@ function openExercise(p, id) {
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn block" id="exAll">${ICON.check} Exercício feito</button><button class="btn block" id="exEdit">${ICON.edit} Editar</button></div>
   <a class="btn ghost block" href="https://www.youtube.com/results?search_query=${encodeURIComponent((e.en || e.pt) + ' execução correta')}" target="_blank" rel="noopener">Ver vídeo no YouTube</a></div>`);
   open3d($('#b3d'), mp, ms);
-  document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-vt]').forEach(x => x.classList.toggle('on', x === b)); $('#b3d').hidden = b.dataset.vt !== '3d'; $('#phView') && ($('#phView').hidden = b.dataset.vt !== 'ph'); });
+  document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-vt]').forEach(x => x.classList.toggle('on', x === b)); $('#b3d').hidden = b.dataset.vt !== '3d'; const sc = $('#b3d').nextElementSibling; if (sc?.classList.contains('stylechips')) sc.hidden = b.dataset.vt !== '3d'; $('#phView') && ($('#phView').hidden = b.dataset.vt !== 'ph'); });
   $('#exSet').onclick = () => { checks[p.key] = checks[p.key] || {}; const cur = checks[p.key][e.id] || 0; if (cur < e.sets) { checks[p.key][e.id] = cur + 1; saveCheck(p.key); vibrate(15); if (cur + 1 < e.sets) startTimer(parseRest(p.rest)); } closeSheet(); renderToday(); };
   $('#exAll').onclick = () => { checks[p.key] = checks[p.key] || {}; checks[p.key][e.id] = e.sets; saveCheck(p.key); vibrate(20); closeSheet(); toast(`${e.pt} concluído`); renderToday(); };
   $('#exEdit').onclick = () => editExercise(code, fid, () => go(view));
@@ -719,11 +719,27 @@ async function open3d(el, p, s, keep) {
     body3dMod = body3dMod || await import('./body3d.js');
     if (!el.isConnected) return;
     el.querySelector('.b3d-load')?.remove();
-    const v = body3dMod.mountBody(el, { primary: p, secondary: s });
-    if (keep) keep(v); else sheet3d = v;
+    let st = 'manequim'; try { st = localStorage.getItem('hy-3d') || st; } catch (_) {}
+    let v = body3dMod.mountBody(el, { primary: p, secondary: s, style: st });
+    const set = x => { if (keep) keep(x); else sheet3d = x; }; set(v);
     el.querySelectorAll('[data-side]').forEach(b => b.onclick = () => v.view(b.dataset.side));
+    // seletor de estilo do boneco
+    let row = el.nextElementSibling?.classList.contains('stylechips') ? el.nextElementSibling : null;
+    if (!row) { row = document.createElement('div'); row.className = 'stylechips'; el.after(row); }
+    const draw = () => { row.innerHTML = Object.entries(body3dMod.STYLES).map(([k, o]) => `<button data-st="${k}" class="${k === st ? 'on' : ''}"><i class="sw sw-${k}"></i>${o.name}</button>`).join('');
+      row.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { st = b.dataset.st; try { localStorage.setItem('hy-3d', st); } catch (_) {}
+        v.dispose(); v = body3dMod.mountBody(el, { primary: p, secondary: s, style: st }); set(v); draw(); }); };
+    draw();
   } catch (err) { const l = el.querySelector('.b3d-load'); if (l) l.textContent = 'Não foi possível carregar o 3D neste aparelho.'; }
 }
 
 const biaMsg = html => `<div class="msg-a"><img src="img/ui/bia-avatar.webp" alt=""><div class="msg a">${html}</div></div>`;
+// iPhone instalado: a altura informada às vezes ignora a barra de status → compensa no fundo
+function vfix() {
+  const sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let d = 0;
+  if (sa && innerHeight > innerWidth) { const g = screen.height - innerHeight; if (g > 0 && g <= 80) d = g; }
+  document.documentElement.style.setProperty('--vfix', d + 'px');
+}
+vfix(); addEventListener('resize', vfix); addEventListener('orientationchange', () => setTimeout(vfix, 300));
 boot();
