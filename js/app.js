@@ -285,6 +285,7 @@ function addPend(list) {
 }
 function quickCards() {
   return `<div class="sec-h"><h2>Atalhos</h2></div><div class="list">
+  <button class="li" id="t3d"><div class="grow"><b>Boneco 3D</b><small>Visual do corpo que mostra os músculos</small></div><span class="muted" id="t3dName">${BODY_STYLES[cur3d()] || 'Manequim'}</span> ›</button>
   <button class="li" data-go="plan">${ICON.bolt}<div class="grow"><b>Plano completo</b><small>16 semanas até os 21 km</small></div>›</button>
   <button class="li" data-go="food">${ICON.dumb}<div class="grow"><b>Cardápio do dia</b><small>Refeições com quantidades</small></div>›</button>
   <button class="li" data-go="coach">${ICON.bolt}<div class="grow"><b>Falar com o Coach</b><small>Dúvidas de treino, dieta e receitas</small></div>›</button></div>`;
@@ -307,7 +308,7 @@ function openExercise(p, id) {
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn block" id="exAll">${ICON.check} Exercício feito</button><button class="btn block" id="exEdit">${ICON.edit} Editar</button></div>
   <a class="btn ghost block" href="https://www.youtube.com/results?search_query=${encodeURIComponent((e.en || e.pt) + ' execução correta')}" target="_blank" rel="noopener">Ver vídeo no YouTube</a></div>`);
   open3d($('#b3d'), mp, ms);
-  document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-vt]').forEach(x => x.classList.toggle('on', x === b)); $('#b3d').hidden = b.dataset.vt !== '3d'; const sc = $('#b3d').nextElementSibling; if (sc?.classList.contains('stylechips')) sc.hidden = b.dataset.vt !== '3d'; $('#phView') && ($('#phView').hidden = b.dataset.vt !== 'ph'); });
+  document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-vt]').forEach(x => x.classList.toggle('on', x === b)); $('#b3d').hidden = b.dataset.vt !== '3d'; $('#phView') && ($('#phView').hidden = b.dataset.vt !== 'ph'); });
   $('#exSet').onclick = () => { checks[p.key] = checks[p.key] || {}; const cur = checks[p.key][e.id] || 0; if (cur < e.sets) { checks[p.key][e.id] = cur + 1; saveCheck(p.key); vibrate(15); if (cur + 1 < e.sets) startTimer(parseRest(p.rest)); } closeSheet(); renderToday(); };
   $('#exAll').onclick = () => { checks[p.key] = checks[p.key] || {}; checks[p.key][e.id] = e.sets; saveCheck(p.key); vibrate(20); closeSheet(); toast(`${e.pt} concluído`); renderToday(); };
   $('#exEdit').onclick = () => editExercise(code, fid, () => go(view));
@@ -581,6 +582,7 @@ async function openProfile() {
   <div class="list">
   <button class="li" id="tPush"><div class="grow"><b>Lembretes diários</b><small>Treino e cardápio às 7h30 e aviso às 19h se faltar treinar</small></div><span class="sw ${push ? 'on' : ''}"></span></button>
   ${bioOk ? `<button class="li" id="tBio"><div class="grow"><b>Face ID</b><small>Abrir o app com o rosto</small></div><span class="sw ${bio ? 'on' : ''}"></span></button>` : ''}
+  <button class="li" id="t3d"><div class="grow"><b>Boneco 3D</b><small>Visual do corpo que mostra os músculos</small></div><span class="muted" id="t3dName">${BODY_STYLES[cur3d()] || 'Manequim'}</span> ›</button>
   <button class="li" data-go="plan"><div class="grow"><b>Plano de 16 semanas</b><small>Ver todas as semanas</small></div>›</button>
   ${isIOS && !standalone ? '<div class="li"><div class="grow"><b>Instale no iPhone</b><small>No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início". É preciso instalar para receber notificações.</small></div></div>' : ''}
   <button class="li" id="logout" style="color:#e5484d"><div class="grow"><b>Sair</b></div></button></div>`);
@@ -588,8 +590,20 @@ async function openProfile() {
     const { error } = await sb.from('profiles').upsert(profile); toast(error ? 'Erro ao salvar' : 'Perfil salvo'); $('#avatarTxt').textContent = (profile.name || user.email)[0].toUpperCase(); closeSheet(); go(view); };
   $('#tPush').onclick = async () => { const s = $('#tPush .sw'); if (s.classList.contains('on')) { await pushDisable(); s.classList.remove('on'); } else if (await pushEnable()) s.classList.add('on'); };
   $('#tBio') && ($('#tBio').onclick = async () => { const s = $('#tBio .sw'); if (s.classList.contains('on')) { localStorage.removeItem('hy-bio'); s.classList.remove('on'); toast('Face ID desativado'); } else { try { await bioEnable(); s.classList.add('on'); toast('Face ID ativado'); } catch { toast('Não foi possível ativar'); } } });
+  $('#t3d').onclick = pick3d;
   document.querySelectorAll('#sheet [data-go]').forEach(b => b.onclick = () => { closeSheet(); go(b.dataset.go); });
   $('#logout').onclick = async () => { await sb.auth.signOut(); localStorage.removeItem('hy-bio'); sessionStorage.clear(); location.reload(); };
+}
+
+const BODY_STYLES = { manequim: 'Manequim', holo: 'Holograma', anatomico: 'Anatômico', xray: 'Raio-X' };
+function cur3d() { try { return localStorage.getItem('hy-3d') || 'manequim'; } catch (_) { return 'manequim'; } }
+function pick3d() {
+  const c = cur3d();
+  openSheet(`<h2 class="disp" style="font-size:28px">Boneco 3D</h2><p class="muted" style="margin:4px 0 14px">Escolha o visual. Ele fica salvo até você trocar aqui de novo.</p>
+  <div class="b3dpick">${Object.entries(BODY_STYLES).map(([k, n]) => `<button data-st="${k}" class="${k === c ? 'on' : ''}"><img src="img/ui/b3d-${k}.webp" alt=""><b>${n}</b></button>`).join('')}</div>
+  <button class="btn ghost block" style="margin-top:12px" id="b3dBack">Voltar ao perfil</button>`);
+  document.querySelectorAll('.b3dpick [data-st]').forEach(b => b.onclick = () => { try { localStorage.setItem('hy-3d', b.dataset.st); } catch (_) {} vibrate(10); toast(`Boneco: ${BODY_STYLES[b.dataset.st]}`); pick3d(); if (ficha3d) { ficha3d.dispose(); ficha3d = null; if (view === 'ficha') renderFicha(); } });
+  $('#b3dBack').onclick = openProfile;
 }
 
 /* ================= FICHA (editável) ================= */
@@ -720,16 +734,10 @@ async function open3d(el, p, s, keep) {
     if (!el.isConnected) return;
     el.querySelector('.b3d-load')?.remove();
     let st = 'manequim'; try { st = localStorage.getItem('hy-3d') || st; } catch (_) {}
-    let v = body3dMod.mountBody(el, { primary: p, secondary: s, style: st });
-    const set = x => { if (keep) keep(x); else sheet3d = x; }; set(v);
+    const v = body3dMod.mountBody(el, { primary: p, secondary: s, style: st });
+    if (keep) keep(v); else sheet3d = v;
+
     el.querySelectorAll('[data-side]').forEach(b => b.onclick = () => v.view(b.dataset.side));
-    // seletor de estilo do boneco
-    let row = el.nextElementSibling?.classList.contains('stylechips') ? el.nextElementSibling : null;
-    if (!row) { row = document.createElement('div'); row.className = 'stylechips'; el.after(row); }
-    const draw = () => { row.innerHTML = Object.entries(body3dMod.STYLES).map(([k, o]) => `<button data-st="${k}" class="${k === st ? 'on' : ''}"><i class="sw sw-${k}"></i>${o.name}</button>`).join('');
-      row.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { st = b.dataset.st; try { localStorage.setItem('hy-3d', st); } catch (_) {}
-        v.dispose(); v = body3dMod.mountBody(el, { primary: p, secondary: s, style: st }); set(v); draw(); }); };
-    draw();
   } catch (err) { const l = el.querySelector('.b3d-load'); if (l) l.textContent = 'Não foi possível carregar o 3D neste aparelho.'; }
 }
 
