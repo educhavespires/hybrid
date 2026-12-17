@@ -5,4 +5,4 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 // Chave pública das notificações (VAPID). A privada fica só nos secrets do Supabase.
 export const VAPID_PUBLIC_KEY = 'BIpEuBB4BSFUl7YlzxOPWyHEzb5jYXxSSzYgbN1sIo66fiiuayDk5e9WP-YkTmWEiHrUlCU3ZDb9m6YvB1n_Q4g';
 // Strava (Settings → My API Application → Client ID). É público.
-export const STRAVA_CLIENT_ID = '';
+export const STRAVA_CLIENT_ID = '308882';
