@@ -305,12 +305,6 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #v-coach .chat{padding-bottom:84px}
 .auth,.lock{height:100dvh;overflow-y:auto}
 .hero h2{padding-right:70px}.hero.orange h2{padding-right:0}
-/* v3: encaixa o app até a borda de baixo da tela no iPhone (modo app instalado) */
-html{height:100lvh;min-height:100%}
-body{height:100lvh;min-height:100%}
-#app:not([hidden]){top:0;bottom:auto;height:100lvh;min-height:100%}
-#app .tabs{padding-bottom:max(env(safe-area-inset-bottom),12px)}
-@supports not (height:100lvh){html,body,#app:not([hidden]){height:100vh}}
 /* corpo 3D */
 .b3d{position:relative;height:300px;border-radius:18px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#2a2d35,#0d0e11 70%);touch-action:none}
 .b3d.tall{height:340px}
@@ -332,3 +326,29 @@ body{height:100lvh;min-height:100%}
 .mchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
 .mchips button{border:1.5px solid var(--line);border-radius:999px;padding:0 10px;min-height:34px;font-size:13px;font-weight:600;color:var(--ink2)}
 .mchips button.on{background:var(--or);border-color:var(--or);color:#fff}
+
+/* v7: sem zoom acidental, app colado nas bordas */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+#app:not([hidden]){inset:0;height:auto}
+.b3d,.b3d canvas{touch-action:none}
+/* fechar janela */
+.sheet{max-height:88dvh;padding-top:0}
+.sheet-top{position:sticky;top:0;z-index:5;background:var(--surf);display:flex;align-items:center;justify-content:center;padding:8px 0 6px;margin:0 -18px 6px;touch-action:none}
+.sheet-top .grab{margin:4px auto}
+.sheet-x{position:absolute;right:10px;top:6px;width:40px;height:40px;border-radius:50%;background:var(--surf2);display:grid;place-items:center;color:var(--ink)}
+.sheet-x .i{width:20px;height:20px}
+.sheet.drag{transition:none}
+/* fotos da Bia (retrato) */
+.demo{aspect-ratio:4/5;background:#1c1c1f}
+.demo img{object-fit:cover;object-position:center 30%}
+.ex .th img,.fth img{object-position:center 25%}
+.hero img.bgimg{object-position:center 30%}
+.vtabs+.b3d{height:340px}
+/* Bia coach */
+.coach-hero img{width:72px;height:72px;border-radius:50%;object-fit:cover;object-position:center 20%;box-shadow:0 0 0 3px var(--or)}
+.coach-btn img{width:26px;height:26px;border-radius:50%;object-fit:cover;object-position:center 15%;margin-left:-6px}
+.msg-a{display:flex;gap:8px;align-items:flex-end;justify-self:start;max-width:92%}
+.msg-a img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:center 15%;flex:none}
+.msg-a .msg{max-width:100%}
+.auth-hero{place-items:end center;background:linear-gradient(160deg,#ff6a1f,#e63e00)}
+.auth-hero img{width:auto;height:min(44dvh,380px);margin:0;object-fit:contain}
