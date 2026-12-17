@@ -422,3 +422,12 @@ html.sa .recorder{padding-bottom:var(--padb,0px)}
 
 /* v16: durante a abertura, a página inteira (inclusive a área da barrinha do iPhone) fica escura */
 html.splash,html.splash body{background:#0f1012!important}
+
+/* v17: biblioteca e "Como fazer" em texto */
+.howtxt{display:grid;gap:10px;background:var(--surf2);border-radius:18px;padding:14px}
+.howtxt>div{display:flex;gap:10px;align-items:flex-start}
+.howtxt b{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--or);color:#fff;font-size:12px}
+.howtxt small{display:block;font-weight:700;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.howtxt p{margin:0;font-size:12px}
+#lL{max-height:52dvh;overflow-y:auto}
+#exF textarea{width:100%;font:inherit;border-radius:14px;border:1px solid var(--line);background:var(--surf2);color:inherit;padding:10px 12px;resize:vertical}
