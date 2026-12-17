@@ -132,3 +132,18 @@ export function menu(p) {
   ];
   return { type, label: T[0], kcal: T[1], prot: T[2], carb: T[3], meals, during: type === 'long' ? 'Durante: 1 gel ou carboidrato a cada 40–45 min, com água.' : '' };
 }
+
+// Músculos trabalhados por foto/exercício: [principais, secundários]
+export const IMG_MUS = {
+  bench: [['peitoral'], ['triceps', 'deltoides']], incdb: [['peitoral', 'deltoides'], ['triceps']], incbb: [['peitoral', 'deltoides'], ['triceps']],
+  pecdeck: [['peitoral'], ['deltoides']], dbpress: [['deltoides'], ['triceps', 'trapezio']], lateral: [['deltoides'], ['trapezio']],
+  rope: [['triceps'], ['antebraco']], pushdown: [['triceps'], ['antebraco']], ohtri: [['triceps'], ['deltoides']],
+  pulldown: [['dorsais'], ['biceps', 'costas_medias']], cablerow: [['costas_medias', 'dorsais'], ['biceps', 'lombar']], machrow: [['costas_medias', 'dorsais'], ['biceps']],
+  dbrow: [['dorsais', 'costas_medias'], ['biceps', 'lombar']], facepull: [['deltoides', 'costas_medias'], ['trapezio']],
+  bbcurl: [['biceps'], ['antebraco']], hammer: [['biceps', 'antebraco'], []], revcurl: [['antebraco'], ['biceps']], preacher: [['biceps'], ['antebraco']], altcurl: [['biceps'], ['antebraco']],
+  legpress: [['quadriceps', 'gluteos'], ['posteriores', 'adutores']], rdl: [['posteriores', 'gluteos'], ['lombar', 'antebraco']],
+  stepup: [['quadriceps', 'gluteos'], ['gluteo_medio', 'panturrilha']], legcurl: [['posteriores'], ['panturrilha']],
+  abductor: [['gluteo_medio'], ['gluteos']], calf: [['panturrilha'], []], tibialis: [['tibial'], []],
+  cablecrunch: [['abdomen'], ['obliquos']], revcrunch: [['abdomen'], ['obliquos']], plank: [['abdomen', 'obliquos'], ['lombar', 'deltoides']],
+};
+export const musclesOf = e => e?.mus ? [e.mus.p || [], e.mus.s || []] : IMG_MUS[e?.img] || [[], []];

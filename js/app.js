@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY, STRAVA_CLIENT_ID } from './config.js';
-import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg } from './plan.js';
+import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg, IMG_MUS, musclesOf } from './plan.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = s => document.querySelector(s);
@@ -134,6 +134,7 @@ function go(v) {
   if (v === 'record') return openRecorder();
   if (!TITLES[v]) v = 'today';
   view = v;
+  if (v !== 'ficha' && ficha3d) { ficha3d.dispose(); ficha3d = null; }
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + v);
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('#barTitle').textContent = TITLES[v];
@@ -285,7 +286,11 @@ const parseRest = r => { const m = /(\d+)–?(\d+)?\s*s/.exec(r); return m ? +(m
 function openExercise(p, id) {
   const e = p.ex.find(x => x.id === id), c = checks[p.key] || {};
   const code = e.from ? e.from.code : p.code, fid = e.from ? e.from.id : e.id;
-  openSheet(`${e.img ? `<div class="demo"><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><img class="b" src="${exImg(e, 1)}" alt="Posição final"><span class="lbl">Início ⇄ fim</span></div>` : ''}
+  const [mp, ms] = musclesOf(e);
+  openSheet(`<div class="vtabs"><button class="on" data-vt="3d">Músculos 3D</button>${e.img ? '<button data-vt="ph">Como fazer</button>' : ''}</div>
+  <div class="b3d" id="b3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para girar · pinça para zoom</span></div>
+  ${e.img ? `<div class="demo" id="phView" hidden><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><img class="b" src="${exImg(e, 1)}" alt="Posição final"><span class="lbl">Início ⇄ fim</span></div>` : ''}
+  ${musLegend(mp, ms)}
   <h2 class="disp" style="font-size:30px;margin-top:14px">${esc(e.pt)}</h2><p class="muted">${esc(e.en || '')}</p>
   <div class="stats4" style="margin-top:12px"><div><small>Séries</small><b>${e.sets}</b></div><div><small>Reps</small><b>${esc(e.r)}</b></div><div><small>Carga</small><b>${esc(e.load || '—')}</b></div><div><small>Descanso</small><b>${esc(p.rest.replace(' s', 's'))}</b></div></div>
   ${e.obs ? `<p class="card" style="margin-top:10px;box-shadow:none;background:var(--surf2)">${esc(e.obs)}</p>` : ''}
@@ -293,6 +298,8 @@ function openExercise(p, id) {
   <div style="display:grid;gap:8px"><button class="btn primary block" id="exSet">Marcar série ${Math.min((c[e.id] || 0) + 1, e.sets)} de ${e.sets}</button>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn block" id="exAll">${ICON.check} Exercício feito</button><button class="btn block" id="exEdit">${ICON.edit} Editar</button></div>
   <a class="btn ghost block" href="https://www.youtube.com/results?search_query=${encodeURIComponent((e.en || e.pt) + ' execução correta')}" target="_blank" rel="noopener">Ver vídeo no YouTube</a></div>`);
+  open3d($('#b3d'), mp, ms);
+  document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-vt]').forEach(x => x.classList.toggle('on', x === b)); $('#b3d').hidden = b.dataset.vt !== '3d'; $('#phView') && ($('#phView').hidden = b.dataset.vt !== 'ph'); });
   $('#exSet').onclick = () => { checks[p.key] = checks[p.key] || {}; const cur = checks[p.key][e.id] || 0; if (cur < e.sets) { checks[p.key][e.id] = cur + 1; saveCheck(p.key); vibrate(15); if (cur + 1 < e.sets) startTimer(parseRest(p.rest)); } closeSheet(); renderToday(); };
   $('#exAll').onclick = () => { checks[p.key] = checks[p.key] || {}; checks[p.key][e.id] = e.sets; saveCheck(p.key); vibrate(20); closeSheet(); toast(`${e.pt} concluído`); renderToday(); };
   $('#exEdit').onclick = () => editExercise(code, fid, () => go(view));
@@ -314,8 +321,8 @@ $('#timerSkip').onclick = () => { clearInterval(tInt); $('#timer').hidden = true
 function beep() { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); o.stop(a.currentTime + .25); } catch {} }
 
 /* ================= SHEET ================= */
-function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheetBg').hidden = false; }
-function closeSheet() { $('#sheet').hidden = true; $('#sheetBg').hidden = true; }
+function openSheet(html) { if (sheet3d) { sheet3d.dispose(); sheet3d = null; } $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheetBg').hidden = false; }
+function closeSheet() { $('#sheet').hidden = true; $('#sheetBg').hidden = true; if (sheet3d) { sheet3d.dispose(); sheet3d = null; } }
 $('#sheetBg').onclick = closeSheet;
 addEventListener('keydown', e => e.key === 'Escape' && closeSheet());
 
@@ -573,18 +580,22 @@ function renderFicha() {
   if (!ficha[fichaSel]) fichaSel = 'A';
   const w = ficha[fichaSel], tp = planFor(new Date()), isToday = tp.kind === 'gym' && tp.code === fichaSel, c = checks[tp.key] || {};
   const done = w.ex.filter(e => isToday && (c[e.id] || 0) >= (tp.ex.find(x => x.id === e.id)?.sets || e.s)).length;
+  const P = new Set(), Q = new Set(); w.ex.forEach(e => { const [a, b] = musclesOf(e); a.forEach(x => P.add(x)); b.forEach(x => Q.add(x)); }); P.forEach(x => Q.delete(x));
   $('#v-ficha').innerHTML = `<div class="seg big">${Object.entries(ficha).map(([k, x]) => `<button data-f="${k}" class="${k === fichaSel ? 'on' : ''}"><b>${k}</b><small>${esc(x.title)}</small></button>`).join('')}</div>
   <div class="card fh"><div class="grow"><h2 class="disp" style="font-size:28px">${esc(w.full)}</h2><p class="muted">${esc(w.muscles)} · ${esc(w.dur)} · descanso ${esc(w.rest)}</p>
   ${isToday ? `<span class="chip ok" style="margin-top:8px">É o treino de hoje · ${done}/${w.ex.length} feitos</span>` : ''}</div><button class="btn sm" id="fHead" aria-label="Editar nome e descanso">${ICON.edit}</button></div>
+  <div class="card b3d-card"><div class="b3d tall" id="fb3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para girar em qualquer direção</span></div>${musLegend([...P], [...Q])}</div>
   ${!isToday ? `<button class="btn primary block" id="fToday" style="margin-bottom:12px">${ICON.dumb} Treinar esta ficha hoje</button>` : ''}
   <div class="list">${w.ex.map((e, i) => { const ok = isToday && (c[e.id] || 0) >= (tp.ex.find(x => x.id === e.id)?.sets || e.s);
     return `<div class="frow ${ok ? 'done' : ''}"><button class="fth" data-fe="${e.id}"><img src="${exImg(e)}" alt="" loading="lazy"></button>
-    <button class="grow fi" data-fe="${e.id}"><b>${i + 1}. ${esc(e.pt)}</b><small>${e.s} × ${esc(e.r)}${e.load ? ' · ' + esc(e.load) : ''}${e.obs ? ' · ' + esc(e.obs) : ''}</small></button>
+    <button class="grow fi" data-fe="${e.id}"><b>${i + 1}. ${esc(e.pt)}</b><small>${e.s} × ${esc(e.r)}${e.load ? ' · ' + esc(e.load) : ''}${e.obs ? ' · ' + esc(e.obs) : ''}</small><small class="mus">${musclesOf(e)[0].map(m => MUSCLES_PT[m]).join(' · ')}</small></button>
     <div class="fmv"><button data-mv="${i}" data-dir="-1" aria-label="Subir" ${i ? '' : 'disabled'}>${ICON.up}</button><button data-mv="${i}" data-dir="1" aria-label="Descer" ${i < w.ex.length - 1 ? '' : 'disabled'}>${ICON.down}</button></div>
     <button class="chk ${ok ? 'on' : ''}" data-fd="${e.id}" aria-label="Marcar como feito hoje">${ICON.check}</button></div>`; }).join('')}</div>
   <button class="btn block" id="fAdd" style="margin-top:12px">${ICON.plus} Adicionar exercício</button>
   <button class="link" id="fReset" style="display:block;margin:14px auto 0">Restaurar ficha ${fichaSel} original</button>
   <p class="muted" style="font-size:13px;margin:10px 4px">O ✓ marca o exercício como feito hoje. Toque no exercício para editar séries, repetições e carga.</p>`;
+  if (ficha3d) { ficha3d.dispose(); ficha3d = null; }
+  open3d($('#fb3d'), [...P], [...Q], v => ficha3d = v);
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fichaSel = b.dataset.f; renderFicha(); });
   document.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => editExercise(fichaSel, b.dataset.fe, renderFicha));
   document.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.mv, j = i + +b.dataset.dir, ex = w.ex; [ex[i], ex[j]] = [ex[j], ex[i]]; saveFicha(); renderFicha(); });
@@ -618,11 +629,16 @@ function editExercise(code, id, after) {
   <label class="full">Carga<input id="eL" value="${esc(x.load || '')}" placeholder="Ex.: 20 kg cada lado, placa 7"></label>
   <label class="full">Observação<input id="eO" value="${esc(x.obs || '')}" placeholder="Ex.: pegada fechada, banco 30°"></label>
   <label class="full">Foto de demonstração<select id="eI"><option value="">Sem foto</option>${IMG_LIB.map(([k, n]) => `<option value="${k}" ${x.img === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  <div class="full"><b style="font-size:13px;color:var(--ink2)">Músculos principais</b><div class="mchips" id="eMus">${Object.entries(MUSCLES_PT).map(([k, n]) => `<button type="button" data-mu="${k}" class="${musclesOf(x)[0].includes(k) ? 'on' : ''}">${n}</button>`).join('')}</div><small class="muted">Se não marcar, usamos os músculos da foto escolhida.</small></div>
   <button class="btn primary block full">Salvar</button>
   ${isNew ? '' : '<button type="button" class="btn ghost block full" id="eDel" style="color:#e5484d">Remover da ficha</button>'}</form>`);
   $('#exF').onsubmit = ev => { ev.preventDefault();
+    const pick = [...document.querySelectorAll('#eMus .on')].map(b => b.dataset.mu), auto = IMG_MUS[$('#eI').value];
+    if (pick.length && JSON.stringify(pick) !== JSON.stringify(auto?.[0])) x.mus = { p: pick, s: (auto?.[1] || []).filter(m => !pick.includes(m)) }; else delete x.mus;
     Object.assign(x, { pt: $('#eN').value.trim() || 'Exercício', s: Math.max(1, Math.min(10, +$('#eS').value || 3)), r: $('#eR').value.trim() || '12', load: $('#eL').value.trim(), obs: $('#eO').value.trim(), img: $('#eI').value });
     if (isNew) w.ex.push(x); saveFicha(); closeSheet(); toast('Ficha salva'); after?.(); };
+  document.querySelectorAll('#eMus button').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  $('#eI').onchange = () => { const a = IMG_MUS[$('#eI').value]?.[0] || []; document.querySelectorAll('#eMus button').forEach(b => b.classList.toggle('on', a.includes(b.dataset.mu))); };
   $('#eDel') && ($('#eDel').onclick = () => { const b = $('#eDel'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Toque de novo para remover'; return; } w.ex = w.ex.filter(y => y.id !== x.id); saveFicha(); closeSheet(); toast('Exercício removido'); after?.(); });
 }
 
@@ -669,6 +685,26 @@ async function stravaAfterLogin() {
     profile.strava_athlete = data.athlete; profile.strava_synced = new Date().toISOString(); await loadActs(); go('acts');
     toast(`Strava conectado! ${data.added || 0} atividades importadas`, 4000);
   } else if (stravaOn() && (!profile.strava_synced || Date.now() - new Date(profile.strava_synced) > 30 * 60e3)) stravaSync(true);
+}
+
+/* ================= CORPO 3D ================= */
+const MUSCLES_PT = { peitoral: 'Peitoral', deltoides: 'Ombros', biceps: 'Bíceps', triceps: 'Tríceps', antebraco: 'Antebraço', trapezio: 'Trapézio', dorsais: 'Dorsais', costas_medias: 'Costas médias', lombar: 'Lombar', abdomen: 'Abdômen', obliquos: 'Oblíquos', gluteos: 'Glúteos', gluteo_medio: 'Glúteo médio', quadriceps: 'Quadríceps', posteriores: 'Posteriores', adutores: 'Adutores', panturrilha: 'Panturrilha', tibial: 'Tibial' };
+let sheet3d = null, ficha3d = null, body3dMod = null;
+function musLegend(p, s) {
+  if (!p.length && !s.length) return '<p class="muted" style="font-size:13px;margin:8px 2px">Sem músculos definidos para este exercício.</p>';
+  return `<div class="mleg">${p.map(m => `<span class="mp">${MUSCLES_PT[m] || m}</span>`).join('')}${s.map(m => `<span class="ms">${MUSCLES_PT[m] || m}</span>`).join('')}</div>
+  <p class="mkey"><i class="dp"></i>Principal <i class="ds"></i>Auxiliar</p>`;
+}
+async function open3d(el, p, s, keep) {
+  if (!el) return;
+  try {
+    body3dMod = body3dMod || await import('./body3d.js');
+    if (!el.isConnected) return;
+    el.querySelector('.b3d-load')?.remove();
+    const v = body3dMod.mountBody(el, { primary: p, secondary: s });
+    if (keep) keep(v); else sheet3d = v;
+    el.querySelectorAll('[data-side]').forEach(b => b.onclick = () => v.view(b.dataset.side));
+  } catch (err) { const l = el.querySelector('.b3d-load'); if (l) l.textContent = 'Não foi possível carregar o 3D neste aparelho.'; }
 }
 
 boot();
