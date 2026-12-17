@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Hybrid</title>
 <meta name="description" content="Treino híbrido: musculação, corrida com GPS, alimentação e coach com IA.">
 <meta name="theme-color" content="#fc4c02">
@@ -26,7 +26,7 @@
 <!-- Login -->
 <section id="auth" class="auth" hidden>
   <div class="auth-hero">
-    <img src="img/ui/hero-run.svg" alt="">
+    <img src="img/ui/bia-full.webp" alt="Bia, coach do Hybrid">
   </div>
   <div class="auth-card">
     <div class="logo"><img src="icons/h2-192.png" alt="" width="40" height="40"><span>Hybrid</span></div>
@@ -56,7 +56,7 @@
 <div id="app" hidden>
   <header class="bar">
     <h1 id="barTitle">Hoje</h1>
-    <div class="bar-r"><button class="coach-btn" id="openCoach" aria-label="Coach com IA"><svg viewBox="0 0 24 24" class="i"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>Coach</span></button><button class="avatar" id="openProfile" aria-label="Perfil e configurações"><span id="avatarTxt">E</span></button></div>
+    <div class="bar-r"><button class="coach-btn" id="openCoach" aria-label="Falar com a Bia, coach com IA"><img src="img/ui/bia-avatar.webp" alt=""><span>Bia</span></button><button class="avatar" id="openProfile" aria-label="Perfil e configurações"><span id="avatarTxt">E</span></button></div>
   </header>
 
   <main id="views">
@@ -102,7 +102,7 @@
 <!-- Sheet genérica -->
 <div class="sheet-bg" id="sheetBg" hidden></div>
 <section class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
-  <div class="grab"></div>
+  <div class="sheet-top" id="sheetTop"><div class="grab"></div><button class="sheet-x" id="sheetX" aria-label="Fechar"><svg viewBox="0 0 24 24" class="i"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="sheetBody"></div>
 </section>
 
