@@ -1,4 +1,4 @@
-const V='hybrid-v7';
+const V='hybrid-v8';
 const CORE=['./','index.html','css/app.css','js/app.js','js/plan.js','js/config.js','manifest.webmanifest','icons/h2-192.png','img/ui/hero-run.svg','img/ui/rest.svg','img/ui/food.svg','img/ui/bia-avatar.webp','img/ui/bia-coach.webp'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
