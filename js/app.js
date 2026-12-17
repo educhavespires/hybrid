@@ -33,10 +33,10 @@ const clone = o => JSON.parse(JSON.stringify(o));
 sel.setHours(0, 0, 0, 0);
 
 /* ================= BOOT / AUTH ================= */
-const T0 = performance.now();
 async function hideSplash() {
-  const wait = 1900 - (performance.now() - T0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  const b = $('#boot'); b.classList.add('out'); setTimeout(() => { b.hidden = true; }, 480);
+  const t0 = window.__splash0 || Date.now(), wait = 2350 - (Date.now() - t0);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  if (window.__splashHide) window.__splashHide(); else { const b = $('#boot'); if (b) b.hidden = true; }
 }
 async function boot() {
   if ('serviceWorker' in navigator) {
