@@ -305,3 +305,9 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #v-coach .chat{padding-bottom:84px}
 .auth,.lock{height:100dvh;overflow-y:auto}
 .hero h2{padding-right:70px}.hero.orange h2{padding-right:0}
+/* v3: encaixa o app até a borda de baixo da tela no iPhone (modo app instalado) */
+html{height:100lvh;min-height:100%}
+body{height:100lvh;min-height:100%}
+#app:not([hidden]){top:0;bottom:auto;height:100lvh;min-height:100%}
+#app .tabs{padding-bottom:max(env(safe-area-inset-bottom),12px)}
+@supports not (height:100lvh){html,body,#app:not([hidden]){height:100vh}}
