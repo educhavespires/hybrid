@@ -68,15 +68,21 @@ export const PACES = {
 const toLocal = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function dayPlan(date, start = START) {
+export const IMG_LIB = [['bench','Supino reto'],['incdb','Supino inclinado halteres'],['incbb','Supino inclinado barra'],['pecdeck','Crucifixo máquina'],['dbpress','Desenvolvimento'],['lateral','Elevação lateral'],['rope','Tríceps corda'],['pushdown','Tríceps polia'],['ohtri','Tríceps acima da cabeça'],['pulldown','Puxada frontal'],['cablerow','Remada baixa'],['machrow','Remada máquina'],['dbrow','Remada unilateral'],['facepull','Face pull'],['bbcurl','Rosca direta'],['hammer','Rosca martelo'],['revcurl','Rosca inversa'],['preacher','Rosca Scott'],['altcurl','Rosca alternada'],['legpress','Leg press'],['rdl','Stiff'],['stepup','Step up'],['legcurl','Mesa flexora'],['abductor','Abdutora'],['calf','Panturrilha'],['tibialis','Elevação tibial'],['cablecrunch','Abdominal polia'],['revcrunch','Abdominal reverso'],['plank','Prancha']];
+export const exImg = (e, n = 0) => e?.img ? `img/ex/${e.img}-${n}.webp` : 'img/ui/ex-generic.svg';
+
+// opts: { ficha, force: 'A'|'B'|'C'|'D' (treinar outra ficha neste dia), extra: [{d, id, code}] }
+export function dayPlan(date, start = START, opts = {}) {
   const s = toLocal(start);
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.round((d - s) / 864e5);
-  const week = Math.floor(days / 7) + 1;
-  const code = SCHED[d.getDay()];
+  let week = Math.floor(days / 7) + 1;
+  let code = SCHED[d.getDay()];
   const base = { date: d, key: dayKey(d), week, code, before: days < 0, after: week > WEEKS };
-  if (base.before || base.after) return { ...base, kind: 'none' };
-  if (code === 'rest') return { ...base, kind: 'rest', title: 'Descanso' };
+  const F = opts.ficha || WORKOUTS;
+  if (opts.force && F[opts.force]) { code = opts.force; if (week < 1) week = 3; if (week > WEEKS) week = 3; return gymDay({ ...base, code, week, forced: true }, F, opts.extra); }
+  if (base.before || base.after) return { ...base, kind: 'none', extra: opts.extra };
+  if (code === 'rest') return { ...base, kind: 'rest', title: 'Descanso', extra: opts.extra };
   const run = RUNS[week - 1];
   if (code === 'E') {
     const paces = /limiar/.test(run[0]) ? ['lim', 'rec', 'leve'] : /moderado/.test(run[0]) ? ['mod', 'rec', 'leve'] : ['leve'];
@@ -88,15 +94,24 @@ export function dayPlan(date, start = START) {
       desc: race ? 'Comece a 5:45–6:00/km nos primeiros 10 km e só acelere depois do km 15 se estiver bem.' : `Corrida contínua em ritmo leve. 5 min de caminhada/trote antes e depois.${run[2] ? ' Semana de ' + run[2].toLowerCase() + '.' : ''}`,
       paces: ['leve'], km: run[1], fuel: run[1] > 12 };
   }
-  const w = WORKOUTS[code];
-  const ex = w.ex.filter(e => !(week === 16 && code === 'C' && !e.keep)).map(e => {
-    let s = e.s, note = '';
-    if (week <= 2) { s = Math.min(s, 2); }
-    if (e.heavy && [11, 13, 14].includes(week)) { s = 2; note = 'Semana de longão: pare 3–4 repetições antes da falha'; }
-    return { ...e, sets: s, note };
-  });
+  return gymDay(base, F, opts.extra);
+}
+function adjust(e, week, code) {
+  let s = +e.s || 1, note = '';
+  if (week <= 2) s = Math.min(s, 2);
+  if (e.heavy && [11, 13, 14].includes(week)) { s = Math.min(s, 2); note = 'Semana de longão: pare 3–4 repetições antes da falha'; }
+  return { ...e, sets: s, note };
+}
+function gymDay(base, F, extra = []) {
+  const { week, code } = base, w = F[code] || WORKOUTS[code];
+  const ex = w.ex.filter(e => !(week === 16 && code === 'C' && !e.keep && !base.forced)).map(e => adjust(e, week, code));
+  for (const x of extra || []) {
+    const src = (F[x.code] || WORKOUTS[x.code])?.ex.find(e => e.id === x.id); if (!src) continue;
+    const [, m, dd] = x.d.split('-');
+    ex.push({ ...adjust(src, week, x.code), id: `x_${x.d}_${x.id}`, from: x, note: `Compensação de ${dd}/${m} (Treino ${x.code})` });
+  }
   return { ...base, kind: 'gym', title: w.full, short: w.title, muscles: w.muscles, dur: w.dur, rest: w.rest, ex,
-    tip: week <= 2 ? 'Semana de readaptação: só 2 séries por exercício.' : week === 16 && code === 'C' ? 'Semana da prova: só panturrilha, tibial e core, tudo leve.' : 'Pare com 2–3 repetições na reserva.' };
+    tip: base.forced ? 'Ficha escolhida para hoje.' : week <= 2 ? 'Semana de readaptação: só 2 séries por exercício.' : week === 16 && code === 'C' ? 'Semana da prova: só panturrilha, tibial e core, tudo leve.' : 'Pare com 2–3 repetições na reserva.' };
 }
 
 // Cardápio: rotação por dia

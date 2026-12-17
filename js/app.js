@@ -1,9 +1,10 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js';
-import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey } from './plan.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY, STRAVA_CLIENT_ID } from './config.js';
+import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg } from './plan.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = s => document.querySelector(s);
+const VW = () => document.getElementById('views');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
 const ICON = {
@@ -14,6 +15,12 @@ const ICON = {
   dumb: '<svg viewBox="0 0 24 24" class="i"><path d="M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"/></svg>',
   send: '<svg viewBox="0 0 24 24" class="i"><path d="M4 12 20 4l-6 16-3-7z"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" class="i"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" class="i"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  up: '<svg viewBox="0 0 24 24" class="i"><path d="m6 15 6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" class="i"><path d="m6 9 6 6 6-6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" class="i"><path d="M12 5v14M5 12h14"/></svg>',
+  swap: '<svg viewBox="0 0 24 24" class="i"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>',
+  strava: '<svg viewBox="0 0 24 24" class="i fill"><path d="M15.4 17.9 13.3 13.7h-3.1L15.4 24l5.2-10.3h-3.1zM10.2 2 3.2 15.7h4.1l2.9-5.7 2.9 5.7h4.1z"/></svg>',
 };
 const fmtPace = s => !isFinite(s) || s <= 0 || s > 1800 ? '–:––' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const fmtTime = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
@@ -21,7 +28,8 @@ const km = m => (m / 1000).toFixed(2).replace('.', ',');
 const toast = (t, ms = 2400) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); };
 const vibrate = p => { try { navigator.vibrate?.(p) } catch {} };
 
-let user = null, profile = null, sel = new Date(), checks = {}, acts = [], view = 'today';
+let user = null, profile = null, sel = new Date(), checks = {}, acts = [], view = 'today', ficha = null;
+const clone = o => JSON.parse(JSON.stringify(o));
 sel.setHours(0, 0, 0, 0);
 
 /* ================= BOOT / AUTH ================= */
@@ -84,7 +92,10 @@ async function loadProfile() {
   const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   profile = data || { id: user.id, name: '', weight: 77, height: 180, start_date: START, pantry: '' };
   if (!data) await sb.from('profiles').upsert(profile);
+  ficha = profile.ficha && profile.ficha.A ? profile.ficha : clone(WORKOUTS);
 }
+let fichaT;
+function saveFicha() { profile.ficha = ficha; clearTimeout(fichaT); fichaT = setTimeout(() => sb.from('profiles').update({ ficha }).eq('id', user.id).then(({ error }) => error && toast('Não salvou a ficha — verifique a conexão')), 500); }
 async function loadChecks() {
   const { data } = await sb.from('checks').select('day,data').eq('user_id', user.id);
   checks = Object.fromEntries((data || []).map(r => [r.day, r.data || {}]));
@@ -95,7 +106,7 @@ function saveCheck(k) {
   saveT[k] = setTimeout(() => sb.from('checks').upsert({ user_id: user.id, day: k, data: checks[k] || {} }).then(({ error }) => error && toast('Sem conexão — tentarei de novo')), 400);
 }
 async function loadActs() {
-  const { data } = await sb.from('activities').select('id,type,name,started_at,duration_s,distance_m,path,splits,note').eq('user_id', user.id).order('started_at', { ascending: false }).limit(100);
+  const { data } = await sb.from('activities').select('id,type,name,started_at,duration_s,distance_m,path,splits,note,source,strava_id').eq('user_id', user.id).order('started_at', { ascending: false }).limit(100);
   acts = data || [];
 }
 
@@ -107,6 +118,7 @@ async function start() {
   const live = ls.get('hy-live-run'); if (live && live.distance_m > 100) { ls.set('hy-pending-run', live); } localStorage.removeItem('hy-live-run');
   const pend = ls.get('hy-pending-run'); if (pend) await saveRun(pend, true);
   go(location.hash.slice(1) || 'today');
+  stravaAfterLogin();
   if (!ls.get('hy-bio-asked') && await bioAvailable()) { ls.set('hy-bio-asked', 1); setTimeout(offerBio, 1200); }
 }
 function offerBio() {
@@ -117,7 +129,7 @@ function offerBio() {
 }
 
 /* ================= NAVEGAÇÃO ================= */
-const TITLES = { today: 'Hoje', acts: 'Atividades', food: 'Comida', coach: 'Coach', plan: 'Plano' };
+const TITLES = { today: 'Hoje', ficha: 'Ficha', acts: 'Atividades', food: 'Comida', coach: 'Coach', plan: 'Plano' };
 function go(v) {
   if (v === 'record') return openRecorder();
   if (!TITLES[v]) v = 'today';
@@ -126,14 +138,15 @@ function go(v) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('#barTitle').textContent = TITLES[v];
   $('#coachComposer')?.toggleAttribute('hidden', v !== 'coach');
-  ({ today: renderToday, acts: renderActs, food: renderFood, coach: renderCoach, plan: renderPlan })[v]();
-  history.replaceState(null, '', '#' + v); scrollTo(0, 0);
+  ({ today: renderToday, ficha: renderFicha, acts: renderActs, food: renderFood, coach: renderCoach, plan: renderPlan })[v]();
+  history.replaceState(null, '', '#' + v); VW().scrollTo(0, 0);
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => go(b.dataset.v));
 $('#openProfile').onclick = openProfile;
+$('#openCoach').onclick = () => go('coach');
 
 /* ================= HOJE ================= */
-const planFor = d => dayPlan(d, profile?.start_date || START);
+const planFor = d => { const k = dayKey(d), c = checks[k] || {}; return dayPlan(d, profile?.start_date || START, { ficha, force: c.w, extra: c.xtra }); };
 function dayDone(p) {
   const c = checks[p.key] || {};
   if (p.kind === 'gym') return p.ex.length && p.ex.every(e => (c[e.id] || 0) >= e.sets);
@@ -154,31 +167,50 @@ function weekStrip() {
 }
 function ring(pct) { const c = 2 * Math.PI * 26; return `<svg class="ring" viewBox="0 0 64 64"><circle class="bgc" cx="32" cy="32" r="26"/><circle class="fgc" cx="32" cy="32" r="26" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${Math.round(pct * 100)}%</text></svg>`; }
 
+function exRow(p, e, i, c) {
+  const d = c[e.id] || 0, done = d >= e.sets;
+  return `<div class="ex ${done ? 'done' : ''}" data-ex="${e.id}"><button class="th" data-open="${e.id}" aria-label="Ver como fazer ${esc(e.pt)}"><img src="${exImg(e)}" alt="" loading="lazy"><span class="n">${i + 1}</span></button>
+  <div><button data-open="${e.id}" style="text-align:left;width:100%"><h3>${esc(e.pt)}</h3><div class="en">${esc(e.en || '')}${e.load ? ` · <b class="load">${esc(e.load)}</b>` : ''}</div></button>${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}${e.obs ? `<div class="muted" style="font-size:12px">${esc(e.obs)}</div>` : ''}
+  <div class="row"><span class="sr">${e.sets} × ${esc(e.r)}</span><div class="dots">${Array.from({ length: e.sets }, (_, j) => `<button class="${j < d ? 'on' : ''}" data-set="${e.id}" data-j="${j}" aria-label="Série ${j + 1}">${j + 1}</button>`).join('')}<button class="all ${done ? 'on' : ''}" data-all="${e.id}" aria-label="${done ? 'Desmarcar exercício' : 'Marcar exercício como feito'}">${ICON.check}</button></div></div></div></div>`;
+}
+function chooser(label) {
+  return `<div class="card"><h3 style="font-weight:800;font-size:18px">${label}</h3><p class="muted" style="font-size:14px;margin:2px 0 10px">Escolha uma ficha para treinar neste dia.</p>
+  <div class="seg">${Object.entries(ficha).map(([k, w]) => `<button data-force="${k}"><b>${k}</b><small>${esc(w.title)}</small></button>`).join('')}</div></div>`;
+}
+function pendCard(p) {
+  if (p.key !== dayKey(new Date())) return '';
+  const list = pendings(); if (!list.length) return '';
+  const byDay = {}; list.forEach(x => (byDay[x.d] = byDay[x.d] || []).push(x));
+  return `<div class="card pend"><div class="pend-h">${ICON.bolt}<div><h3>Ficou exercício pendente</h3><p class="muted">Quer incluir no treino de hoje para compensar? É opcional.</p></div></div>
+  ${Object.entries(byDay).map(([d, xs]) => { const dt = new Date(d + 'T12:00'), whole = !xs[0].started;
+    return `<p class="pend-d"><b>${dt.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'numeric' })}</b> · ${whole ? `Treino ${xs[0].code} inteiro (${xs.length} exercícios)` : `Treino ${xs[0].code}: ${xs.map(x => esc(x.e.pt)).join(', ')}`}</p>`; }).join('')}
+  <div class="btns"><button class="btn primary sm" id="pendAll">Incluir hoje</button><button class="btn sm" id="pendPick">Escolher</button><button class="btn ghost sm" id="pendNo">Não, deixar pra lá</button></div></div>`;
+}
+
 function renderToday() {
   const p = planFor(sel), c = checks[p.key] || {}, isToday = p.key === dayKey(new Date());
   const dl = sel.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  let h = weekStrip();
+  let h = weekStrip() + pendCard(p);
   if (p.kind === 'none') {
-    h += `<div class="hero orange"><img class="hero-illu" src="img/ui/hero-run.svg" alt=""><div class="in"><span class="chip">${p.before ? 'Em breve' : 'Concluído'}</span><h2>${p.before ? 'Seu plano começa<br>segunda, 21/12' : 'Plano de 16 semanas<br>concluído'}</h2><p>${p.before ? 'Toque nos dias acima para ver os treinos.' : 'Converse com o Coach para montar o próximo ciclo.'}</p></div></div>`;
-    h += quickCards();
+    h += `<div class="hero orange"><img class="hero-illu" src="img/ui/hero-run.svg" alt=""><div class="in"><span class="chip">${p.before ? 'Em breve' : 'Concluído'}</span><h2>${p.before ? 'Seu plano começa<br>segunda, 21/12' : 'Plano de 16 semanas<br>concluído'}</h2><p>${p.before ? 'Até lá você pode treinar qualquer ficha.' : 'Converse com o Coach para montar o próximo ciclo.'}</p></div></div>`;
+    h += chooser(isToday ? 'Treinar hoje' : 'Treinar neste dia') + quickCards();
   } else if (p.kind === 'rest') {
-    h += `<div class="hero orange"><img class="hero-illu" src="img/ui/rest.svg" alt=""><div class="in"><span class="chip">Semana ${p.week} · ${esc(dl)}</span><h2>Dia de<br>descanso</h2><p>Durma bem, beba água e, se quiser, caminhe leve por 20–30 min.</p></div></div>` + quickCards();
+    h += `<div class="hero orange"><img class="hero-illu" src="img/ui/rest.svg" alt=""><div class="in"><span class="chip">Semana ${p.week} · ${esc(dl)}</span><h2>Dia de<br>descanso</h2><p>Durma bem, beba água e, se quiser, caminhe leve por 20–30 min.</p></div></div>` + chooser('Quer treinar mesmo assim?') + quickCards();
   } else if (p.kind === 'run') {
     h += `<div class="hero orange"><img class="hero-illu" src="img/ui/hero-run.svg" alt=""><div class="in"><span class="chip">Semana ${p.week} · ${esc(p.sub)}</span><h2>${esc(p.title)}</h2><p>${esc(dl)}</p></div></div>
     <div class="card"><p style="font-weight:600">${esc(p.desc)}</p>${p.fuel ? '<p class="muted" style="margin-top:6px">Leve água e 1 gel ou carboidrato a cada 40–45 min.</p>' : ''}</div>
     <div class="sec-h"><h2>Ritmos-alvo</h2></div><div class="paces">${p.paces.map(k => `<div class="pace"><span>${PACES[k].l}</span><b>${PACES[k].v}</b><small>/km · ${PACES[k].d}</small></div>`).join('')}</div>
     <div style="display:grid;gap:10px;margin-top:14px"><button class="btn primary block" id="goRec">${ICON.run} Começar corrida com GPS</button>
-    <button class="btn ${c.run ? 'ghost' : ''} block" id="runDone">${c.run ? ICON.check + ' Corrida concluída' : 'Marcar como feita'}</button></div>`;
+    <button class="btn ${c.run ? 'ghost' : ''} block" id="runDone">${c.run ? ICON.check + ' Corrida concluída' : 'Marcar como feita'}</button></div>` + chooser('Prefere uma ficha de academia hoje?');
   } else {
-    const img = p.ex[0]?.img;
-    h += `<div class="hero"><img class="bgimg" src="img/ex/${img}-1.webp" alt="">${ring(progress(p))}<div class="in"><span class="chip">Semana ${p.week} · ${isToday ? 'Hoje' : esc(sel.toLocaleDateString('pt-BR', { weekday: 'long' }))}</span><h2>${esc(p.title)}</h2><p>${esc(p.muscles)}</p>
-    <div class="meta"><span>${ICON.clock}${p.dur}</span><span>${ICON.dumb}${p.ex.length} exercícios</span><span>Descanso ${p.rest}</span></div></div></div>
-    <p class="muted" style="margin:0 4px 12px;font-size:14px">${esc(p.tip)} Toque no exercício para ver como fazer, e nas bolinhas para marcar as séries.</p>
-    ${p.ex.map((e, i) => { const d = c[e.id] || 0, done = d >= e.sets;
-      return `<div class="ex ${done ? 'done' : ''}" data-ex="${e.id}"><button class="th" data-open="${e.id}" aria-label="Ver como fazer ${esc(e.pt)}"><img src="img/ex/${e.img}-0.webp" alt="" loading="lazy"><span class="n">${i + 1}</span></button>
-      <div><button data-open="${e.id}" style="text-align:left"><h3>${esc(e.pt)}</h3><div class="en">${esc(e.en)}</div></button>${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
-      <div class="row"><span class="sr">${e.sets} × ${esc(e.r)}</span><div class="dots">${Array.from({ length: e.sets }, (_, j) => `<button class="${j < d ? 'on' : ''}" data-set="${e.id}" data-j="${j}" aria-label="Série ${j + 1}">${j + 1}</button>`).join('')}</div></div></div></div>`; }).join('')}
-    ${p.code === 'D' ? '<div class="card"><b>Opcional:</b> trote leve de 30 min a 6:00–6:25/km.</div>' : ''}
+    const done = dayDone(p);
+    h += `<div class="hero"><img class="bgimg" src="${exImg(p.ex[0], 1)}" alt="">${ring(progress(p))}<div class="in"><span class="chip">${p.forced ? 'Ficha escolhida' : 'Semana ' + p.week} · ${isToday ? 'Hoje' : esc(sel.toLocaleDateString('pt-BR', { weekday: 'long' }))}</span><h2>${esc(p.title)}</h2><p>${esc(p.muscles)}</p>
+    <div class="meta"><span>${ICON.clock}${esc(p.dur)}</span><span>${ICON.dumb}${p.ex.length} exercícios</span><span>Descanso ${esc(p.rest)}</span></div></div></div>
+    <div class="toolbar"><button class="btn sm" id="swapW">${ICON.swap} Trocar ficha</button><button class="btn sm" id="editW">${ICON.edit} Editar ficha</button>${p.forced ? '<button class="btn ghost sm" id="unforce">Voltar ao plano</button>' : ''}</div>
+    <p class="muted" style="margin:0 4px 12px;font-size:14px">${esc(p.tip)} Toque nas bolinhas para marcar cada série, ou no ✓ para marcar o exercício inteiro.</p>
+    ${p.ex.map((e, i) => exRow(p, e, i, c)).join('')}
+    <button class="btn ${done ? 'ghost' : 'primary'} block" id="dayAll" style="margin:6px 0 12px">${done ? ICON.check + ' Treino concluído — desmarcar' : 'Marcar treino inteiro como feito'}</button>
+    ${p.code === 'D' && !p.forced ? '<div class="card"><b>Opcional:</b> trote leve de 30 min a 6:00–6:25/km.</div>' : ''}
     <p class="muted" style="font-size:13px;margin:6px 4px">Se doer o joelho ou o ombro, pare o exercício. Fotos: free-exercise-db (domínio público).</p>`;
   }
   const v = $('#v-today'); v.innerHTML = h;
@@ -193,9 +225,54 @@ function renderToday() {
     if (dayDone(p)) toast('Treino concluído! 💪', 3000);
     renderToday();
   });
+  v.querySelectorAll('[data-all]').forEach(b => b.onclick = () => {
+    const k = p.key, id = b.dataset.all, e = p.ex.find(x => x.id === id); checks[k] = checks[k] || {};
+    checks[k][id] = (checks[k][id] || 0) >= e.sets ? 0 : e.sets; saveCheck(k); vibrate(20);
+    if (dayDone(p)) toast('Treino concluído! 💪', 3000);
+    renderToday();
+  });
+  v.querySelectorAll('[data-force]').forEach(b => b.onclick = () => { checks[p.key] = { ...(checks[p.key] || {}), w: b.dataset.force }; saveCheck(p.key); renderToday(); VW().scrollTo(0, 0); });
+  $('#swapW') && ($('#swapW').onclick = () => {
+    openSheet(`<h2 class="disp" style="font-size:28px">Trocar ficha</h2><p class="muted" style="margin-bottom:12px">Treinar outra ficha neste dia. As séries já marcadas continuam salvas.</p>
+    <div class="seg col">${Object.entries(ficha).map(([k, w]) => `<button data-sw="${k}" class="${k === p.code ? 'on' : ''}"><b>${k}</b><small>${esc(w.full)}</small></button>`).join('')}</div>
+    ${p.forced ? '<button class="btn ghost block" style="margin-top:10px" data-sw="">Voltar ao treino do plano</button>' : ''}`);
+    document.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { const c2 = { ...(checks[p.key] || {}) }; if (b.dataset.sw) c2.w = b.dataset.sw; else delete c2.w; checks[p.key] = c2; saveCheck(p.key); closeSheet(); renderToday(); });
+  });
+  $('#unforce') && ($('#unforce').onclick = () => { const c2 = { ...(checks[p.key] || {}) }; delete c2.w; checks[p.key] = c2; saveCheck(p.key); renderToday(); });
+  $('#editW') && ($('#editW').onclick = () => { fichaSel = p.code; go('ficha'); });
+  $('#dayAll') && ($('#dayAll').onclick = () => { const k = p.key, all = dayDone(p); checks[k] = checks[k] || {}; p.ex.forEach(e => checks[k][e.id] = all ? 0 : e.sets); saveCheck(k); if (!all) toast('Treino concluído! 💪', 3000); renderToday(); });
   $('#goRec') && ($('#goRec').onclick = () => openRecorder(p));
   $('#runDone') && ($('#runDone').onclick = () => { checks[p.key] = { ...(checks[p.key] || {}), run: !c.run }; saveCheck(p.key); renderToday(); });
-  v.querySelector('[data-go]') && v.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  v.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  $('#pendAll') && ($('#pendAll').onclick = () => addPend(pendings()));
+  $('#pendNo') && ($('#pendNo').onclick = () => { pendings().forEach(x => { checks[x.d] = { ...(checks[x.d] || {}), nopend: [...new Set([...(checks[x.d]?.nopend || []), x.e.id])] }; saveCheck(x.d); }); toast('Ok, deixei pra lá'); renderToday(); });
+  $('#pendPick') && ($('#pendPick').onclick = () => {
+    const list = pendings();
+    openSheet(`<h2 class="disp" style="font-size:28px">Compensar hoje</h2><p class="muted" style="margin-bottom:10px">Marque os que quer incluir no treino de hoje.</p>
+    <div class="list">${list.map((x, i) => `<label class="li"><input type="checkbox" data-pi="${i}" checked style="width:22px;min-height:22px"><div class="grow"><b>${esc(x.e.pt)}</b><small>${new Date(x.d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'numeric' })} · Treino ${x.code}</small></div></label>`).join('')}</div>
+    <button class="btn primary block" style="margin-top:12px" id="pickOk">Incluir selecionados</button>`);
+    $('#pickOk').onclick = () => { addPend(list.filter((_, i) => document.querySelector(`[data-pi="${i}"]`).checked)); closeSheet(); };
+  });
+}
+// exercícios não concluídos nos últimos 7 dias (que ainda não foram compensados nem dispensados)
+function pendings() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const taken = new Set(); Object.values(checks).forEach(c => (c.xtra || []).forEach(x => taken.add(x.d + '|' + x.id)));
+  const out = [];
+  for (let i = 7; i >= 1; i--) {
+    const d = new Date(today); d.setDate(d.getDate() - i); const p = planFor(d); if (p.kind !== 'gym') continue;
+    const c = checks[p.key] || {}, no = new Set(c.nopend || []);
+    const started = p.ex.some(e => (c[e.id] || 0) > 0);
+    for (const e of p.ex) { if (e.from) continue; if ((c[e.id] || 0) >= e.sets || no.has(e.id) || taken.has(p.key + '|' + e.id)) continue; out.push({ d: p.key, id: e.id, code: p.code, e, started }); }
+  }
+  return out;
+}
+function addPend(list) {
+  if (!list.length) return;
+  const k = dayKey(new Date()); const c = { ...(checks[k] || {}) };
+  c.xtra = [...(c.xtra || []), ...list.map(x => ({ d: x.d, id: x.id, code: x.code }))];
+  checks[k] = c; saveCheck(k); sel = new Date(); sel.setHours(0, 0, 0, 0);
+  toast(`${list.length} exercício${list.length > 1 ? 's' : ''} incluído${list.length > 1 ? 's' : ''} hoje`); renderToday();
 }
 function quickCards() {
   return `<div class="sec-h"><h2>Atalhos</h2></div><div class="list">
@@ -207,13 +284,18 @@ const parseRest = r => { const m = /(\d+)–?(\d+)?\s*s/.exec(r); return m ? +(m
 
 function openExercise(p, id) {
   const e = p.ex.find(x => x.id === id), c = checks[p.key] || {};
-  openSheet(`<div class="demo"><img src="img/ex/${e.img}-0.webp" alt="Posição inicial: ${esc(e.pt)}"><img class="b" src="img/ex/${e.img}-1.webp" alt="Posição final"><span class="lbl">Início ⇄ fim</span></div>
-  <h2 class="disp" style="font-size:30px;margin-top:14px">${esc(e.pt)}</h2><p class="muted">${esc(e.en)}</p>
-  <div class="stats3" style="margin-top:12px"><div><small>Séries</small><b>${e.sets}</b></div><div><small>Repetições</small><b>${esc(e.r)}</b></div><div><small>Descanso</small><b>${p.rest.replace(' s', 's')}</b></div></div>
-  <ul class="cues">${e.cues.map((t, i) => `<li><b>${i + 1}</b><span>${esc(t)}</span></li>`).join('')}</ul>
+  const code = e.from ? e.from.code : p.code, fid = e.from ? e.from.id : e.id;
+  openSheet(`${e.img ? `<div class="demo"><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><img class="b" src="${exImg(e, 1)}" alt="Posição final"><span class="lbl">Início ⇄ fim</span></div>` : ''}
+  <h2 class="disp" style="font-size:30px;margin-top:14px">${esc(e.pt)}</h2><p class="muted">${esc(e.en || '')}</p>
+  <div class="stats4" style="margin-top:12px"><div><small>Séries</small><b>${e.sets}</b></div><div><small>Reps</small><b>${esc(e.r)}</b></div><div><small>Carga</small><b>${esc(e.load || '—')}</b></div><div><small>Descanso</small><b>${esc(p.rest.replace(' s', 's'))}</b></div></div>
+  ${e.obs ? `<p class="card" style="margin-top:10px;box-shadow:none;background:var(--surf2)">${esc(e.obs)}</p>` : ''}
+  ${e.cues?.length ? `<ul class="cues">${e.cues.map((t, i) => `<li><b>${i + 1}</b><span>${esc(t)}</span></li>`).join('')}</ul>` : '<div style="height:12px"></div>'}
   <div style="display:grid;gap:8px"><button class="btn primary block" id="exSet">Marcar série ${Math.min((c[e.id] || 0) + 1, e.sets)} de ${e.sets}</button>
-  <a class="btn ghost block" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.en + ' execução correta')}" target="_blank" rel="noopener">Ver vídeo no YouTube</a></div>`);
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn block" id="exAll">${ICON.check} Exercício feito</button><button class="btn block" id="exEdit">${ICON.edit} Editar</button></div>
+  <a class="btn ghost block" href="https://www.youtube.com/results?search_query=${encodeURIComponent((e.en || e.pt) + ' execução correta')}" target="_blank" rel="noopener">Ver vídeo no YouTube</a></div>`);
   $('#exSet').onclick = () => { checks[p.key] = checks[p.key] || {}; const cur = checks[p.key][e.id] || 0; if (cur < e.sets) { checks[p.key][e.id] = cur + 1; saveCheck(p.key); vibrate(15); if (cur + 1 < e.sets) startTimer(parseRest(p.rest)); } closeSheet(); renderToday(); };
+  $('#exAll').onclick = () => { checks[p.key] = checks[p.key] || {}; checks[p.key][e.id] = e.sets; saveCheck(p.key); vibrate(20); closeSheet(); toast(`${e.pt} concluído`); renderToday(); };
+  $('#exEdit').onclick = () => editExercise(code, fid, () => go(view));
 }
 
 /* ================= TIMER ================= */
@@ -261,19 +343,20 @@ function renderActs() {
     return { s, km: acts.filter(a => a.type === 'run' && new Date(a.started_at) >= s && new Date(a.started_at) < e).reduce((t, a) => t + (a.distance_m || 0), 0) / 1000 }; });
   const thisW = acts.filter(a => new Date(a.started_at) >= monday);
   const mx = Math.max(5, ...weeks.map(w => w.km));
-  $('#v-acts').innerHTML = `<div class="card"><h3 style="font-weight:700">Esta semana</h3>
+  $('#v-acts').innerHTML = stravaCard() + `<div class="card"><h3 style="font-weight:700">Esta semana</h3>
   <div class="stats3" style="margin-top:8px"><div><small>Distância</small><b>${km(thisW.reduce((t, a) => t + (a.distance_m || 0), 0))} km</b></div><div><small>Tempo</small><b>${fmtTime(thisW.reduce((t, a) => t + (a.duration_s || 0), 0))}</b></div><div><small>Atividades</small><b>${thisW.length}</b></div></div>
   <div class="bars" aria-label="Km de corrida nas últimas 8 semanas">${weeks.map(w => `<div><i style="height:${w.km / mx * 100}%"></i><small>${w.s.getDate()}/${w.s.getMonth() + 1}</small></div>`).join('')}</div></div>
   <div class="sec-h"><h2>Feed</h2><button id="addAct">+ Registrar</button></div>
   ${acts.length ? acts.map(a => { const d = new Date(a.started_at), run = a.type === 'run';
-    return `<button class="card act" data-id="${a.id}"><div class="hd"><div class="av">${run ? ICON.run : ICON.dumb}</div><div><h3>${esc(a.name)}</h3><div class="when">${d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div></div></div>
+    return `<button class="card act" data-id="${a.id}"><div class="hd"><div class="av">${run ? ICON.run : ICON.dumb}</div><div class="grow"><h3>${esc(a.name)}</h3><div class="when">${d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div></div>${a.source === 'strava' ? '<span class="chip strava">' + ICON.strava + 'Strava</span>' : ''}</div>
     <div class="stats3"><div><small>Distância</small><b>${a.distance_m ? km(a.distance_m) + ' km' : '—'}</b></div><div><small>${run ? 'Ritmo' : 'Tipo'}</small><b>${run && a.distance_m ? fmtPace(a.duration_s / (a.distance_m / 1000)) + '/km' : esc(tipoNome(a.type))}</b></div><div><small>Tempo</small><b>${fmtTime(a.duration_s || 0)}</b></div></div>
     ${routeSvg(a.path)}${a.note ? `<p class="muted" style="margin-top:8px">${esc(a.note)}</p>` : ''}</button>`; }).join('')
     : `<div class="card empty"><img src="img/ui/hero-run.svg" alt=""><h3>Nenhuma atividade ainda</h3><p class="muted">Toque em Gravar para registrar sua primeira corrida com GPS.</p></div>`}`;
   $('#addAct').onclick = addActivity;
+  bindStrava();
   document.querySelectorAll('.act').forEach(b => b.onclick = () => openAct(b.dataset.id));
 }
-const tipoNome = t => ({ run: 'Corrida', gym: 'Musculação', ride: 'Bike', walk: 'Caminhada', other: 'Outro' }[t] || t);
+const tipoNome = t => ({ run: 'Corrida', gym: 'Musculação', ride: 'Bike', walk: 'Caminhada', swim: 'Natação', other: 'Outro' }[t] || t);
 function addActivity() {
   openSheet(`<h2 class="disp" style="font-size:28px">Registrar treino</h2>
   <form id="actF" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
@@ -299,6 +382,7 @@ function openAct(id) {
   <div class="stats3" style="margin-top:14px"><div><small>Distância</small><b>${a.distance_m ? km(a.distance_m) + ' km' : '—'}</b></div><div><small>Ritmo médio</small><b>${run && a.distance_m ? fmtPace(a.duration_s / (a.distance_m / 1000)) : '—'}</b></div><div><small>Tempo</small><b>${fmtTime(a.duration_s || 0)}</b></div></div>
   ${a.splits?.length ? `<div class="sec-h"><h2>Parciais</h2></div><div class="list">${a.splits.map((s, i) => `<div class="li"><b style="width:40px">${i + 1}</b><div class="grow bar-o" style="margin:0"><i style="width:${Math.min(100, 300 / s * 100)}%"></i></div><b>${fmtPace(s)}</b></div>`).join('')}</div>` : ''}
   ${a.note ? `<p style="margin-top:12px">${esc(a.note)}</p>` : ''}
+  ${a.strava_id ? `<a class="btn ghost block" style="margin-top:12px" href="https://www.strava.com/activities/${encodeURIComponent(a.strava_id)}" target="_blank" rel="noopener">${ICON.strava} Ver no Strava</a>` : ''}
   <button class="btn ghost block" style="margin-top:16px;color:#e5484d" id="delAct">Excluir atividade</button>`);
   if (a.path?.length > 1 && window.L) setTimeout(() => { detMap?.remove(); detMap = L.map('detMap', { zoomControl: false, attributionControl: true });
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(detMap);
@@ -420,29 +504,29 @@ async function renderCoach() {
   if (!$('#coachComposer')) {
     const c = document.createElement('div'); c.className = 'composer'; c.id = 'coachComposer';
     c.innerHTML = `<form><input id="coachIn" placeholder="Pergunte ao coach…" autocomplete="off" aria-label="Mensagem"><button aria-label="Enviar">${ICON.send}</button></form>`;
-    document.body.appendChild(c); c.querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('#coachIn').value.trim(); if (v) { $('#coachIn').value = ''; askCoach(v); } };
+    $('#app').appendChild(c); c.querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('#coachIn').value.trim(); if (v) { $('#coachIn').value = ''; askCoach(v); } };
   }
   $('#coachComposer').hidden = false;
-  scrollTo(0, document.body.scrollHeight);
+  VW().scrollTo(0, VW().scrollHeight);
 }
 function context() {
   const p = planFor(new Date()), m = menu(p), c = checks[p.key] || {};
   const last = acts.slice(0, 8).map(a => `${a.started_at.slice(0, 10)} ${tipoNome(a.type)} ${a.distance_m ? km(a.distance_m) + ' km' : ''} ${fmtTime(a.duration_s || 0)}${a.type === 'run' && a.distance_m ? ' ritmo ' + fmtPace(a.duration_s / (a.distance_m / 1000)) + '/km' : ''}${a.splits?.length ? ' parciais ' + a.splits.map(fmtPace).join(',') : ''}`).join('\n');
   const done7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - i); const q = planFor(d); return `${q.key} ${q.kind === 'gym' ? q.short : q.kind === 'run' ? q.sub : q.kind}: ${dayDone(q) ? 'feito' : q.kind === 'rest' || q.kind === 'none' ? '-' : Math.round(progress(q) * 100) + '%'}`; }).join('\n');
-  const today = p.kind === 'gym' ? `${p.title}: ${p.ex.map(e => `${e.pt} ${e.sets}x${e.r} (${c[e.id] || 0} séries feitas)`).join('; ')}` : p.kind === 'run' ? `${p.title}: ${p.desc} Ritmos: ${p.paces.map(k => PACES[k].l + ' ' + PACES[k].v).join(', ')}` : p.kind;
-  return { hoje: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), semana: p.week, treino_hoje: today, cardapio_hoje: `${m.label}: ${m.kcal} kcal, ${m.prot} g proteína`, ultimos_7_dias: done7, atividades_recentes: last || 'nenhuma ainda', perfil: { nome: profile.name, peso_kg: profile.weight, altura_cm: profile.height }, despensa: profile.pantry || '' };
+  const today = p.kind === 'gym' ? `${p.title}: ${p.ex.map(e => `${e.pt} ${e.sets}x${e.r}${e.load ? ' carga ' + e.load : ''} (${c[e.id] || 0} séries feitas)`).join('; ')}` : p.kind === 'run' ? `${p.title}: ${p.desc} Ritmos: ${p.paces.map(k => PACES[k].l + ' ' + PACES[k].v).join(', ')}` : p.kind;
+  return { hoje: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), semana: p.week, treino_hoje: today, cardapio_hoje: `${m.label}: ${m.kcal} kcal, ${m.prot} g proteína`, ultimos_7_dias: done7, atividades_recentes: last || 'nenhuma ainda', perfil: { nome: profile.name, peso_kg: profile.weight, altura_cm: profile.height }, despensa: profile.pantry || '', ficha_atual: Object.entries(ficha).map(([k, w]) => `${k} ${w.full}: ` + w.ex.map(e => `${e.pt} ${e.s}x${e.r}${e.load ? ' (' + e.load + ')' : ''}`).join(', ')).join(' | '), pendencias: pendings().map(x => `${x.d} ${x.e.pt}`).join(', ') || 'nenhuma' };
 }
 async function askCoach(text) {
   if (view !== 'coach') go('coach');
   if (!chat) await loadChat();
   chat.push({ role: 'user', content: text });
-  const box = $('#chat'); box.insertAdjacentHTML('beforeend', `<div class="msg u">${esc(text)}</div><div class="msg a typing" id="typing">Pensando…</div>`); scrollTo(0, document.body.scrollHeight);
+  const box = $('#chat'); box.insertAdjacentHTML('beforeend', `<div class="msg u">${esc(text)}</div><div class="msg a typing" id="typing">Pensando…</div>`); VW().scrollTo(0, VW().scrollHeight);
   sb.from('chat').insert({ user_id: user.id, role: 'user', content: text });
   const { data, error } = await sb.functions.invoke('coach', { body: { messages: chat.slice(-16), context: context() } });
   $('#typing')?.remove();
   const ans = error ? 'Não consegui falar com o coach agora. Verifique a conexão e tente de novo.' : data?.text || 'Sem resposta.';
   if (!error) { chat.push({ role: 'assistant', content: ans }); sb.from('chat').insert({ user_id: user.id, role: 'assistant', content: ans }); }
-  box.insertAdjacentHTML('beforeend', `<div class="msg a">${md(ans)}</div>`); scrollTo(0, document.body.scrollHeight);
+  box.insertAdjacentHTML('beforeend', `<div class="msg a">${md(ans)}</div>`); VW().scrollTo(0, VW().scrollHeight);
 }
 
 /* ================= PERFIL / NOTIFICAÇÕES ================= */
@@ -481,6 +565,110 @@ async function openProfile() {
   $('#tBio') && ($('#tBio').onclick = async () => { const s = $('#tBio .sw'); if (s.classList.contains('on')) { localStorage.removeItem('hy-bio'); s.classList.remove('on'); toast('Face ID desativado'); } else { try { await bioEnable(); s.classList.add('on'); toast('Face ID ativado'); } catch { toast('Não foi possível ativar'); } } });
   document.querySelectorAll('#sheet [data-go]').forEach(b => b.onclick = () => { closeSheet(); go(b.dataset.go); });
   $('#logout').onclick = async () => { await sb.auth.signOut(); localStorage.removeItem('hy-bio'); sessionStorage.clear(); location.reload(); };
+}
+
+/* ================= FICHA (editável) ================= */
+let fichaSel = 'A';
+function renderFicha() {
+  if (!ficha[fichaSel]) fichaSel = 'A';
+  const w = ficha[fichaSel], tp = planFor(new Date()), isToday = tp.kind === 'gym' && tp.code === fichaSel, c = checks[tp.key] || {};
+  const done = w.ex.filter(e => isToday && (c[e.id] || 0) >= (tp.ex.find(x => x.id === e.id)?.sets || e.s)).length;
+  $('#v-ficha').innerHTML = `<div class="seg big">${Object.entries(ficha).map(([k, x]) => `<button data-f="${k}" class="${k === fichaSel ? 'on' : ''}"><b>${k}</b><small>${esc(x.title)}</small></button>`).join('')}</div>
+  <div class="card fh"><div class="grow"><h2 class="disp" style="font-size:28px">${esc(w.full)}</h2><p class="muted">${esc(w.muscles)} · ${esc(w.dur)} · descanso ${esc(w.rest)}</p>
+  ${isToday ? `<span class="chip ok" style="margin-top:8px">É o treino de hoje · ${done}/${w.ex.length} feitos</span>` : ''}</div><button class="btn sm" id="fHead" aria-label="Editar nome e descanso">${ICON.edit}</button></div>
+  ${!isToday ? `<button class="btn primary block" id="fToday" style="margin-bottom:12px">${ICON.dumb} Treinar esta ficha hoje</button>` : ''}
+  <div class="list">${w.ex.map((e, i) => { const ok = isToday && (c[e.id] || 0) >= (tp.ex.find(x => x.id === e.id)?.sets || e.s);
+    return `<div class="frow ${ok ? 'done' : ''}"><button class="fth" data-fe="${e.id}"><img src="${exImg(e)}" alt="" loading="lazy"></button>
+    <button class="grow fi" data-fe="${e.id}"><b>${i + 1}. ${esc(e.pt)}</b><small>${e.s} × ${esc(e.r)}${e.load ? ' · ' + esc(e.load) : ''}${e.obs ? ' · ' + esc(e.obs) : ''}</small></button>
+    <div class="fmv"><button data-mv="${i}" data-dir="-1" aria-label="Subir" ${i ? '' : 'disabled'}>${ICON.up}</button><button data-mv="${i}" data-dir="1" aria-label="Descer" ${i < w.ex.length - 1 ? '' : 'disabled'}>${ICON.down}</button></div>
+    <button class="chk ${ok ? 'on' : ''}" data-fd="${e.id}" aria-label="Marcar como feito hoje">${ICON.check}</button></div>`; }).join('')}</div>
+  <button class="btn block" id="fAdd" style="margin-top:12px">${ICON.plus} Adicionar exercício</button>
+  <button class="link" id="fReset" style="display:block;margin:14px auto 0">Restaurar ficha ${fichaSel} original</button>
+  <p class="muted" style="font-size:13px;margin:10px 4px">O ✓ marca o exercício como feito hoje. Toque no exercício para editar séries, repetições e carga.</p>`;
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fichaSel = b.dataset.f; renderFicha(); });
+  document.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => editExercise(fichaSel, b.dataset.fe, renderFicha));
+  document.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.mv, j = i + +b.dataset.dir, ex = w.ex; [ex[i], ex[j]] = [ex[j], ex[i]]; saveFicha(); renderFicha(); });
+  document.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => {
+    const k = dayKey(new Date()), id = b.dataset.fd;
+    if (!isToday) { checks[k] = { ...(checks[k] || {}), w: fichaSel }; toast(`Hoje virou dia do ${w.full}`); }
+    const p2 = planFor(new Date()), e = p2.ex.find(x => x.id === id), cc = checks[k] = checks[k] || {};
+    cc[id] = (cc[id] || 0) >= e.sets ? 0 : e.sets; saveCheck(k); vibrate(20);
+    if (dayDone(p2)) toast('Treino concluído! 💪', 3000);
+    renderFicha();
+  });
+  $('#fToday') && ($('#fToday').onclick = () => { const k = dayKey(new Date()); checks[k] = { ...(checks[k] || {}), w: fichaSel }; saveCheck(k); sel = new Date(); sel.setHours(0, 0, 0, 0); go('today'); });
+  $('#fAdd').onclick = () => editExercise(fichaSel, null, renderFicha);
+  $('#fHead').onclick = () => {
+    openSheet(`<h2 class="disp" style="font-size:28px">Ficha ${fichaSel}</h2><form id="fhF" class="form2">
+    <label class="full">Nome<input id="fhN" value="${esc(w.full)}"></label><label class="full">Músculos / foco<input id="fhM" value="${esc(w.muscles)}"></label>
+    <label>Duração<input id="fhD" value="${esc(w.dur)}"></label><label>Descanso<input id="fhR" value="${esc(w.rest)}" placeholder="60–90 s"></label>
+    <button class="btn primary block full">Salvar</button></form>`);
+    $('#fhF').onsubmit = e => { e.preventDefault(); Object.assign(w, { full: $('#fhN').value.trim() || w.full, muscles: $('#fhM').value.trim(), dur: $('#fhD').value.trim(), rest: $('#fhR').value.trim() || w.rest }); saveFicha(); closeSheet(); renderFicha(); toast('Ficha salva'); };
+  };
+  $('#fReset').onclick = () => { const b = $('#fReset'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Toque de novo para confirmar (suas edições nesta ficha serão perdidas)'; return; } ficha[fichaSel] = clone(WORKOUTS[fichaSel]); saveFicha(); renderFicha(); toast('Ficha restaurada'); };
+}
+function editExercise(code, id, after) {
+  const w = ficha[code], e = id ? w.ex.find(x => x.id === id) : null, isNew = !e;
+  const x = e || { id: 'u' + Date.now().toString(36), pt: '', en: '', s: 3, r: '12', load: '', img: '', cues: [] };
+  openSheet(`<h2 class="disp" style="font-size:28px">${isNew ? 'Novo exercício' : 'Editar exercício'}</h2><p class="muted">${esc(w.full)}</p>
+  <form id="exF" class="form2">
+  <label class="full">Nome<input id="eN" value="${esc(x.pt)}" required placeholder="Ex.: Agachamento livre"></label>
+  <label>Séries<input id="eS" type="number" min="1" max="10" inputmode="numeric" value="${esc(x.s)}"></label>
+  <label>Repetições<input id="eR" value="${esc(x.r)}" placeholder="10 ou 8–12"></label>
+  <label class="full">Carga<input id="eL" value="${esc(x.load || '')}" placeholder="Ex.: 20 kg cada lado, placa 7"></label>
+  <label class="full">Observação<input id="eO" value="${esc(x.obs || '')}" placeholder="Ex.: pegada fechada, banco 30°"></label>
+  <label class="full">Foto de demonstração<select id="eI"><option value="">Sem foto</option>${IMG_LIB.map(([k, n]) => `<option value="${k}" ${x.img === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  <button class="btn primary block full">Salvar</button>
+  ${isNew ? '' : '<button type="button" class="btn ghost block full" id="eDel" style="color:#e5484d">Remover da ficha</button>'}</form>`);
+  $('#exF').onsubmit = ev => { ev.preventDefault();
+    Object.assign(x, { pt: $('#eN').value.trim() || 'Exercício', s: Math.max(1, Math.min(10, +$('#eS').value || 3)), r: $('#eR').value.trim() || '12', load: $('#eL').value.trim(), obs: $('#eO').value.trim(), img: $('#eI').value });
+    if (isNew) w.ex.push(x); saveFicha(); closeSheet(); toast('Ficha salva'); after?.(); };
+  $('#eDel') && ($('#eDel').onclick = () => { const b = $('#eDel'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Toque de novo para remover'; return; } w.ex = w.ex.filter(y => y.id !== x.id); saveFicha(); closeSheet(); toast('Exercício removido'); after?.(); });
+}
+
+/* ================= STRAVA ================= */
+const stravaOn = () => !!profile?.strava_athlete;
+function stravaCard() {
+  if (!STRAVA_CLIENT_ID) return `<div class="card strava-card">${ICON.strava}<div class="grow"><b>Strava</b><small>A conexão com o Strava ainda está sendo configurada.</small></div></div>`;
+  if (!stravaOn()) return `<div class="card strava-card">${ICON.strava}<div class="grow"><b>Conectar ao Strava</b><small>Traga suas corridas, pedais e treinos do Strava para o Hybrid automaticamente.</small></div><button class="btn primary sm" id="stConnect">Conectar</button></div>`;
+  const last = profile.strava_synced ? new Date(profile.strava_synced).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'nunca';
+  return `<div class="card"><div class="strava-card" style="padding:0;box-shadow:none">${ICON.strava}<div class="grow"><b>Strava conectado</b><small>${esc(profile.strava_athlete)} · sincronizado ${esc(last)}</small></div><button class="btn sm" id="stSync">Sincronizar</button></div>
+  <form id="stLink" style="display:flex;gap:8px;margin-top:12px"><input id="stUrl" placeholder="Cole o link de uma atividade do Strava" inputmode="url" aria-label="Link do Strava"><button class="btn primary sm">Importar</button></form>
+  <p class="muted" style="font-size:12px;margin-top:6px">No app do Strava: abra a atividade → Compartilhar → Copiar link, e cole aqui.</p></div>`;
+}
+function bindStrava() {
+  $('#stConnect') && ($('#stConnect').onclick = () => {
+    const redirect = location.origin + location.pathname;
+    location.href = `https://www.strava.com/oauth/authorize?client_id=${encodeURIComponent(STRAVA_CLIENT_ID)}&response_type=code&redirect_uri=${encodeURIComponent(redirect)}&approval_prompt=auto&scope=read,activity:read_all`;
+  });
+  $('#stSync') && ($('#stSync').onclick = () => stravaSync(false));
+  $('#stLink') && ($('#stLink').onsubmit = async e => { e.preventDefault(); const m = /activities\/(\d+)/.exec($('#stUrl').value) || /^(\d{6,})$/.exec($('#stUrl').value.trim());
+    if (!m) { toast('Link inválido. Use o link de uma atividade (…/activities/123…)'); return; }
+    toast('Importando…'); const { data, error } = await sb.functions.invoke('strava', { body: { action: 'import', id: m[1] } });
+    if (error || data?.error) return toast(data?.error || 'Não consegui importar agora');
+    $('#stUrl').value = ''; await loadActs(); renderActs(); toast('Atividade importada do Strava'); });
+}
+async function stravaSync(silent) {
+  if (!stravaOn()) return;
+  if (!silent) toast('Sincronizando com o Strava…');
+  const { data, error } = await sb.functions.invoke('strava', { body: { action: 'sync' } });
+  if (error || data?.error) { if (!silent) toast(data?.error || 'Não consegui falar com o Strava'); return; }
+  profile.strava_synced = new Date().toISOString(); await loadActs();
+  if (view === 'acts') renderActs();
+  if (!silent) toast(data.added ? `${data.added} atividade${data.added > 1 ? 's' : ''} nova${data.added > 1 ? 's' : ''} do Strava` : 'Tudo em dia com o Strava');
+}
+// volta do login no Strava (?code=...) e sincronização automática
+const stravaCode = new URLSearchParams(location.search).get('code');
+if (stravaCode && new URLSearchParams(location.search).get('scope')) { sessionStorage.setItem('hy-strava-code', stravaCode); history.replaceState(null, '', location.pathname + '#acts'); }
+async function stravaAfterLogin() {
+  const code = sessionStorage.getItem('hy-strava-code');
+  if (code) {
+    sessionStorage.removeItem('hy-strava-code'); toast('Conectando ao Strava…', 4000);
+    const { data, error } = await sb.functions.invoke('strava', { body: { action: 'auth', code } });
+    if (error || data?.error) return toast(data?.error || 'Não consegui conectar ao Strava');
+    profile.strava_athlete = data.athlete; profile.strava_synced = new Date().toISOString(); await loadActs(); go('acts');
+    toast(`Strava conectado! ${data.added || 0} atividades importadas`, 4000);
+  } else if (stravaOn() && (!profile.strava_synced || Date.now() - new Date(profile.strava_synced) > 30 * 60e3)) stravaSync(true);
 }
 
 boot();
