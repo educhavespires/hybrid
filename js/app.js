@@ -734,12 +734,18 @@ async function open3d(el, p, s, keep) {
 }
 
 const biaMsg = html => `<div class="msg-a"><img src="img/ui/bia-avatar.webp" alt=""><div class="msg a">${html}</div></div>`;
-// iPhone instalado: a altura informada às vezes ignora a barra de status → compensa no fundo
+// iPhone instalado: o iOS às vezes informa uma altura menor que a tela de verdade e sobra uma faixa embaixo.
+// No app instalado, a altura do app passa a ser a altura física da tela.
 function vfix() {
-  const sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  let d = 0;
-  if (sa && innerHeight > innerWidth) { const g = screen.height - innerHeight; if (g > 0 && g <= 80) d = g; }
-  document.documentElement.style.setProperty('--vfix', d + 'px');
+  const sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone, R = document.documentElement.style;
+  if (!sa) { R.removeProperty('--apph'); R.removeProperty('--padb'); document.documentElement.classList.remove('sa'); return; }
+  const portrait = innerHeight >= innerWidth, H = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+  document.documentElement.classList.add('sa');
+  R.setProperty('--apph', H + 'px');
+  // se o iOS não informar a área do indicador (a barrinha), reserva o espaço dela em aparelhos sem botão
+  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom);visibility:hidden';
+  document.body.appendChild(probe); const sb = probe.offsetHeight; probe.remove();
+  R.setProperty('--padb', (sb > 0 ? sb : (H >= 800 && portrait ? 28 : 8)) + 'px');
 }
 vfix(); addEventListener('resize', vfix); addEventListener('orientationchange', () => setTimeout(vfix, 300));
 boot();
