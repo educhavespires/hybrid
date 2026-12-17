@@ -378,3 +378,9 @@ html,body{background:var(--surf)}
 html.sa #app:not([hidden]){top:0;bottom:auto;height:var(--apph,100%)}
 html.sa #app .tabs{padding-bottom:calc(6px + var(--padb,0px))}
 html.sa #app .composer{bottom:calc(66px + var(--padb,0px))}
+
+/* escolha do boneco 3D (perfil) */
+.b3dpick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.b3dpick button{display:grid;gap:6px;padding:8px;border-radius:16px;background:var(--surf2);border:2px solid transparent;color:inherit;font:600 14px Inter,sans-serif}
+.b3dpick button.on{border-color:var(--or);color:var(--or)}
+.b3dpick img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#111216}
