@@ -384,3 +384,20 @@ html.sa #app .composer{bottom:calc(66px + var(--padb,0px))}
 .b3dpick button{display:grid;gap:6px;padding:8px;border-radius:16px;background:var(--surf2);border:2px solid transparent;color:inherit;font:600 14px Inter,sans-serif}
 .b3dpick button.on{border-color:var(--or);color:var(--or)}
 .b3dpick img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#111216}
+
+/* v12: abertura com o logo e batimento */
+.boot{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:16px;background:#0f1012;transition:opacity .45s ease}
+.boot.out{opacity:0;pointer-events:none}
+.hlogo{display:block;border-radius:24%;filter:drop-shadow(0 14px 40px rgba(252,76,2,.45));animation:beat 1.1s ease-in-out infinite}
+.hlogo .ecg-base{opacity:.28}
+.hlogo .ecg-run{stroke-dasharray:46 220;stroke-dashoffset:46;animation:ecg 1.1s linear infinite;filter:drop-shadow(0 0 6px #fff)}
+@keyframes ecg{from{stroke-dashoffset:46}to{stroke-dashoffset:-106}}
+@keyframes beat{0%,60%,100%{transform:scale(1)}12%{transform:scale(1.07)}24%{transform:scale(.98)}34%{transform:scale(1.035)}}
+.boot-name{font:800 34px/1 var(--disp);letter-spacing:.5px;color:#fff;opacity:0;animation:fadeup .6s .25s ease forwards}
+@keyframes fadeup{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.hlogo,.hlogo .ecg-run{animation:none}.hlogo .ecg-base{opacity:1}}
+/* login sem foto: logo animado em cima */
+.auth-hero{display:grid;place-content:center;justify-items:center;gap:12px;background:#0f1012;padding-top:var(--safe-t)}
+.auth-hero .boot-name{font-size:30px}
+.auth-hero{place-items:center}
+.auth{background:#0f1012;grid-template-rows:minmax(200px,34dvh) 1fr}
