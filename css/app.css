@@ -256,3 +256,4 @@ main{max-width:720px;margin:0 auto;padding:4px 14px calc(110px + var(--safe-b))}
 .leaflet-container{font:inherit;background:var(--surf2)}
 @media (min-width:760px){.ex{grid-template-columns:110px minmax(0,1fr)}.ex .th{width:110px;height:110px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (min-width:760px){.auth{grid-template-rows:minmax(260px,44dvh) auto;justify-items:center}.auth-card{width:min(460px,92vw);border-radius:28px;margin-bottom:6vh;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
