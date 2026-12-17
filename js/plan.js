@@ -1,3 +1,4 @@
+import { LIB_BY } from './library.js';
 // Plano Hybrid — dados do treino (compartilhado pelo app)
 export const START = '2026-12-21'; // segunda da semana 1
 export const WEEKS = 16;
@@ -146,4 +147,6 @@ export const IMG_MUS = {
   abductor: [['gluteo_medio'], ['gluteos']], calf: [['panturrilha'], []], tibialis: [['tibial'], []],
   cablecrunch: [['abdomen'], ['obliquos']], revcrunch: [['abdomen'], ['obliquos']], plank: [['abdomen', 'obliquos'], ['lombar', 'deltoides']],
 };
-export const musclesOf = e => e?.mus ? [e.mus.p || [], e.mus.s || []] : IMG_MUS[e?.img] || [[], []];
+export const musclesOf = e => { if (e?.mus) return [e.mus.p || [], e.mus.s || []]; if (IMG_MUS[e?.img]) return IMG_MUS[e.img]; const l = LIB_BY[e?.lib]; return l ? [l.p, l.s] : [[], []]; };
+// texto de início/fim do movimento (biblioteca ou exercício criado pelo usuário)
+export const howTo = e => { const l = LIB_BY[e?.lib] || LIB_BY[e?.img]; return { a: e?.a || l?.a || '', b: e?.b || l?.b || '' }; };

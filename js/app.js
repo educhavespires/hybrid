@@ -1,6 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY, STRAVA_CLIENT_ID } from './config.js';
-import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg, IMG_MUS, musclesOf } from './plan.js';
+import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg, IMG_MUS, musclesOf, howTo } from './plan.js';
+import { LIB, LIB_BY, GROUPS } from './library.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = s => document.querySelector(s);
@@ -225,7 +226,7 @@ function renderToday() {
     ${p.ex.map((e, i) => exRow(p, e, i, c)).join('')}
     <button class="btn ${done ? 'ghost' : 'primary'} block" id="dayAll" style="margin:6px 0 12px">${done ? ICON.check + ' Treino concluído — desmarcar' : 'Marcar treino inteiro como feito'}</button>
     ${p.code === 'D' && !p.forced ? '<div class="card"><b>Opcional:</b> trote leve de 30 min a 6:00–6:25/km.</div>' : ''}
-    <p class="muted" style="font-size:13px;margin:6px 4px">Se doer o joelho ou o ombro, pare o exercício. Fotos: free-exercise-db (domínio público).</p>`;
+    <p class="muted" style="font-size:13px;margin:6px 4px">Se doer o joelho ou o ombro, pare o exercício.</p>`;
   }
   const v = $('#v-today'); v.innerHTML = h;
   v.querySelectorAll('.week button').forEach(b => b.onclick = () => { const [y, m, d] = b.dataset.d.split('-').map(Number); sel = new Date(y, m - 1, d); renderToday(); });
@@ -234,7 +235,7 @@ function renderToday() {
     const k = p.key, id = b.dataset.set, j = +b.dataset.j; checks[k] = checks[k] || {};
     const cur = checks[k][id] || 0, nv = j < cur ? j : j + 1; checks[k][id] = nv; saveCheck(k); vibrate(15);
     const e = p.ex.find(x => x.id === id);
-    if (nv > cur && nv < e.sets) startTimer(parseRest(p.rest));
+    if (nv > cur && nv < e.sets) startTimer(parseRest(e.rest || p.rest));
     if (nv >= e.sets) toast(`${e.pt} concluído`);
     if (dayDone(p)) toast('Treino concluído! 💪', 3000);
     renderToday();
@@ -300,13 +301,13 @@ const parseRest = r => { const m = /(\d+)–?(\d+)?\s*s/.exec(r); return m ? +(m
 function openExercise(p, id) {
   const e = p.ex.find(x => x.id === id), c = checks[p.key] || {};
   const code = e.from ? e.from.code : p.code, fid = e.from ? e.from.id : e.id;
-  const [mp, ms] = musclesOf(e);
-  openSheet(`<div class="vtabs"><button class="on" data-vt="3d">Músculos 3D</button>${e.img ? '<button data-vt="ph">Como fazer</button>' : ''}</div>
+  const [mp, ms] = musclesOf(e), how = howTo(e), hasHow = e.img || how.a || how.b;
+  openSheet(`<div class="vtabs"><button class="on" data-vt="3d">Músculos 3D</button>${hasHow ? '<button data-vt="ph">Como fazer</button>' : ''}</div>
   <div class="b3d" id="b3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para os lados para girar</span></div>
-  ${e.img ? `<div class="demo2" id="phView" hidden><figure><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><figcaption><b>1</b> Início</figcaption></figure><span class="arr">›</span><figure><img src="${exImg(e, 1)}" alt="Posição final: ${esc(e.pt)}"><figcaption><b>2</b> Fim</figcaption></figure></div>` : ''}
+  ${e.img ? `<div class="demo2" id="phView" hidden><figure><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><figcaption><b>1</b> Início</figcaption></figure><span class="arr">›</span><figure><img src="${exImg(e, 1)}" alt="Posição final: ${esc(e.pt)}"><figcaption><b>2</b> Fim</figcaption></figure></div>` : hasHow ? `<div class="howtxt" id="phView" hidden><div><b>1</b><span><small>Início</small>${esc(how.a || '—')}</span></div><div><b>2</b><span><small>Fim</small>${esc(how.b || '—')}</span></div><p class="muted">Foto deste exercício em breve.</p></div>` : ''}
   ${musLegend(mp, ms)}
   <h2 class="disp" style="font-size:30px;margin-top:14px">${esc(e.pt)}</h2><p class="muted">${esc(e.en || '')}</p>
-  <div class="stats4" style="margin-top:12px"><div><small>Séries</small><b>${e.sets}</b></div><div><small>Reps</small><b>${esc(e.r)}</b></div><div><small>Carga</small><b>${esc(e.load || '—')}</b></div><div><small>Descanso</small><b>${esc(p.rest.replace(' s', 's'))}</b></div></div>
+  <div class="stats4" style="margin-top:12px"><div><small>Séries</small><b>${e.sets}</b></div><div><small>Reps</small><b>${esc(e.r)}</b></div><div><small>Carga</small><b>${esc(e.load || '—')}</b></div><div><small>Descanso</small><b>${esc((e.rest || p.rest).replace(' s', 's'))}</b></div></div>
   ${e.obs ? `<p class="card" style="margin-top:10px;box-shadow:none;background:var(--surf2)">${esc(e.obs)}</p>` : ''}
   ${e.cues?.length ? `<ul class="cues">${e.cues.map((t, i) => `<li><b>${i + 1}</b><span>${esc(t)}</span></li>`).join('')}</ul>` : '<div style="height:12px"></div>'}
   <div style="display:grid;gap:8px"><button class="btn primary block" id="exSet">Marcar série ${Math.min((c[e.id] || 0) + 1, e.sets)} de ${e.sets}</button>
@@ -314,7 +315,7 @@ function openExercise(p, id) {
   <a class="btn ghost block" href="https://www.youtube.com/results?search_query=${encodeURIComponent((e.en || e.pt) + ' execução correta')}" target="_blank" rel="noopener">Ver vídeo no YouTube</a></div>`);
   open3d($('#b3d'), mp, ms);
   document.querySelectorAll('[data-vt]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-vt]').forEach(x => x.classList.toggle('on', x === b)); $('#b3d').hidden = b.dataset.vt !== '3d'; $('#phView') && ($('#phView').hidden = b.dataset.vt !== 'ph'); });
-  $('#exSet').onclick = () => { checks[p.key] = checks[p.key] || {}; const cur = checks[p.key][e.id] || 0; if (cur < e.sets) { checks[p.key][e.id] = cur + 1; saveCheck(p.key); vibrate(15); if (cur + 1 < e.sets) startTimer(parseRest(p.rest)); } closeSheet(); renderToday(); };
+  $('#exSet').onclick = () => { checks[p.key] = checks[p.key] || {}; const cur = checks[p.key][e.id] || 0; if (cur < e.sets) { checks[p.key][e.id] = cur + 1; saveCheck(p.key); vibrate(15); if (cur + 1 < e.sets) startTimer(parseRest(e.rest || p.rest)); } closeSheet(); renderToday(); };
   $('#exAll').onclick = () => { checks[p.key] = checks[p.key] || {}; checks[p.key][e.id] = e.sets; saveCheck(p.key); vibrate(20); closeSheet(); toast(`${e.pt} concluído`); renderToday(); };
   $('#exEdit').onclick = () => editExercise(code, fid, () => go(view));
 }
@@ -645,7 +646,7 @@ function renderFicha() {
     renderFicha();
   });
   $('#fToday') && ($('#fToday').onclick = () => { const k = dayKey(new Date()); checks[k] = { ...(checks[k] || {}), w: fichaSel }; saveCheck(k); sel = new Date(); sel.setHours(0, 0, 0, 0); go('today'); });
-  $('#fAdd').onclick = () => editExercise(fichaSel, null, renderFicha);
+  $('#fAdd').onclick = () => openLibrary(fichaSel, renderFicha);
   $('#fHead').onclick = () => {
     openSheet(`<h2 class="disp" style="font-size:28px">Ficha ${fichaSel}</h2><form id="fhF" class="form2">
     <label class="full">Nome<input id="fhN" value="${esc(w.full)}"></label><label class="full">Músculos / foco<input id="fhM" value="${esc(w.muscles)}"></label>
@@ -655,27 +656,65 @@ function renderFicha() {
   };
   $('#fReset').onclick = () => { const b = $('#fReset'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Toque de novo para confirmar (suas edições nesta ficha serão perdidas)'; return; } ficha[fichaSel] = clone(WORKOUTS[fichaSel]); saveFicha(); renderFicha(); toast('Ficha restaurada'); };
 }
+/* Biblioteca: escolher exercício ou criar do zero */
+function openLibrary(code, after) {
+  const w = ficha[code]; let g = 'Todos', q = '';
+  const mine = () => { const seen = new Set(); return Object.values(ficha).flatMap(x => x.ex).filter(e => e.custom && !seen.has(e.pt.toLowerCase()) && seen.add(e.pt.toLowerCase())); };
+  openSheet(`<h2 class="disp" style="font-size:28px">Adicionar exercício</h2><p class="muted">${esc(w.full)}</p>
+  <button class="btn primary block" id="lNew" style="margin:12px 0 10px">${ICON.plus} Criar exercício do zero</button>
+  <input id="lQ" placeholder="Buscar: agachamento, remada, prancha…" aria-label="Buscar exercício" autocomplete="off">
+  <div class="mchips" id="lG" style="margin:10px 0 4px">${['Todos', ...(mine().length ? ['Meus'] : []), ...GROUPS].map(x => `<button type="button" data-g="${x}" class="${x === g ? 'on' : ''}">${x}</button>`).join('')}</div>
+  <div class="list" id="lL"></div>`);
+  const norm = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const draw = () => {
+    const nq = norm(q), inF = new Set(w.ex.map(e => e.lib || e.img).filter(Boolean));
+    let rows = g === 'Meus' ? mine().map(e => ({ mineEx: e, k: 'm:' + e.id, pt: e.pt, g: 'Meus', eq: e.eq || 'Criado por você', photo: !!e.img })) : LIB.filter(x => g === 'Todos' || x.g === g);
+    if (nq) rows = rows.filter(x => norm(x.pt + ' ' + (x.en || '') + ' ' + (x.eq || '')).includes(nq));
+    $('#lL').innerHTML = rows.length ? rows.map(x => `<button class="li" data-k="${x.k}"><div class="grow"><b>${esc(x.pt)}</b><small>${esc(x.g)} · ${esc(x.eq || '')}${x.photo ? ' · com foto' : ''}</small></div>${inF.has(x.k) ? '<span class="muted" style="font-size:12px">na ficha</span>' : ICON.plus}</button>`).join('') : '<p class="muted" style="padding:14px">Nada encontrado. Use "Criar exercício do zero".</p>';
+    $('#lL').querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+      const k = b.dataset.k, id = 'u' + Date.now().toString(36);
+      if (k.startsWith('m:')) { const src = rows.find(r => r.k === k).mineEx; w.ex.push({ ...clone(src), id }); }
+      else { const l = LIB_BY[k]; w.ex.push({ id, pt: l.pt, en: l.en, s: l.sets, r: l.reps, lib: l.k, img: l.photo ? l.k : '', cues: l.cues.slice() }); }
+      saveFicha(); vibrate(10); toast('Adicionado à ficha'); draw(); after?.();
+    });
+  };
+  draw();
+  $('#lQ').oninput = e => { q = e.target.value; draw(); };
+  $('#lG').querySelectorAll('[data-g]').forEach(b => b.onclick = () => { g = b.dataset.g; $('#lG').querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  $('#lNew').onclick = () => editExercise(code, null, after);
+}
 function editExercise(code, id, after) {
   const w = ficha[code], e = id ? w.ex.find(x => x.id === id) : null, isNew = !e;
-  const x = e || { id: 'u' + Date.now().toString(36), pt: '', en: '', s: 3, r: '12', load: '', img: '', cues: [] };
-  openSheet(`<h2 class="disp" style="font-size:28px">${isNew ? 'Novo exercício' : 'Editar exercício'}</h2><p class="muted">${esc(w.full)}</p>
+  const x = e || { id: 'u' + Date.now().toString(36), pt: '', en: '', s: 3, r: '12', load: '', img: '', cues: [], custom: 1 };
+  const [mp, ms] = musclesOf(x), how = howTo(x);
+  const chips = (sel, idn) => `<div class="mchips" id="${idn}">${Object.entries(MUSCLES_PT).map(([k, n]) => `<button type="button" data-mu="${k}" class="${sel.includes(k) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  openSheet(`<h2 class="disp" style="font-size:28px">${isNew ? 'Criar exercício' : 'Editar exercício'}</h2><p class="muted">${esc(w.full)}</p>
   <form id="exF" class="form2">
   <label class="full">Nome<input id="eN" value="${esc(x.pt)}" required placeholder="Ex.: Agachamento livre"></label>
   <label>Séries<input id="eS" type="number" min="1" max="10" inputmode="numeric" value="${esc(x.s)}"></label>
-  <label>Repetições<input id="eR" value="${esc(x.r)}" placeholder="10 ou 8–12"></label>
-  <label class="full">Carga<input id="eL" value="${esc(x.load || '')}" placeholder="Ex.: 20 kg cada lado, placa 7"></label>
+  <label>Repetições<input id="eR" value="${esc(x.r)}" placeholder="10, 8–12, 30 s"></label>
+  <label>Carga<input id="eL" value="${esc(x.load || '')}" placeholder="Ex.: 20 kg"></label>
+  <label>Descanso<input id="eT" value="${esc(x.rest || '')}" placeholder="Ex.: 90 s"></label>
+  <label class="full">Equipamento<input id="eQ" value="${esc(x.eq || LIB_BY[x.lib]?.eq || '')}" placeholder="Ex.: halteres, polia, máquina"></label>
   <label class="full">Observação<input id="eO" value="${esc(x.obs || '')}" placeholder="Ex.: pegada fechada, banco 30°"></label>
+  <label class="full">Posição inicial<input id="eA" value="${esc(x.a || how.a)}" placeholder="Como começa o movimento"></label>
+  <label class="full">Posição final<input id="eB" value="${esc(x.b || how.b)}" placeholder="Como termina o movimento"></label>
+  <label class="full">Dicas de execução (uma por linha)<textarea id="eC" rows="3" placeholder="Ex.: Costas retas">${esc((x.cues || []).join('\n'))}</textarea></label>
   <label class="full">Foto de demonstração<select id="eI"><option value="">Sem foto</option>${IMG_LIB.map(([k, n]) => `<option value="${k}" ${x.img === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-  <div class="full"><b style="font-size:13px;color:var(--ink2)">Músculos principais</b><div class="mchips" id="eMus">${Object.entries(MUSCLES_PT).map(([k, n]) => `<button type="button" data-mu="${k}" class="${musclesOf(x)[0].includes(k) ? 'on' : ''}">${n}</button>`).join('')}</div><small class="muted">Se não marcar, usamos os músculos da foto escolhida.</small></div>
+  <div class="full"><b style="font-size:13px;color:var(--ink2)">Músculos principais</b>${chips(mp, 'eMus')}</div>
+  <div class="full"><b style="font-size:13px;color:var(--ink2)">Músculos auxiliares</b>${chips(ms, 'eMus2')}</div>
   <button class="btn primary block full">Salvar</button>
   ${isNew ? '' : '<button type="button" class="btn ghost block full" id="eDel" style="color:#e5484d">Remover da ficha</button>'}</form>`);
   $('#exF').onsubmit = ev => { ev.preventDefault();
-    const pick = [...document.querySelectorAll('#eMus .on')].map(b => b.dataset.mu), auto = IMG_MUS[$('#eI').value];
-    if (pick.length && JSON.stringify(pick) !== JSON.stringify(auto?.[0])) x.mus = { p: pick, s: (auto?.[1] || []).filter(m => !pick.includes(m)) }; else delete x.mus;
-    Object.assign(x, { pt: $('#eN').value.trim() || 'Exercício', s: Math.max(1, Math.min(10, +$('#eS').value || 3)), r: $('#eR').value.trim() || '12', load: $('#eL').value.trim(), obs: $('#eO').value.trim(), img: $('#eI').value });
-    if (isNew) w.ex.push(x); saveFicha(); closeSheet(); toast('Ficha salva'); after?.(); };
-  document.querySelectorAll('#eMus button').forEach(b => b.onclick = () => b.classList.toggle('on'));
-  $('#eI').onchange = () => { const a = IMG_MUS[$('#eI').value]?.[0] || []; document.querySelectorAll('#eMus button').forEach(b => b.classList.toggle('on', a.includes(b.dataset.mu))); };
+    const p1 = [...document.querySelectorAll('#eMus .on')].map(b => b.dataset.mu), s1 = [...document.querySelectorAll('#eMus2 .on')].map(b => b.dataset.mu).filter(m => !p1.includes(m));
+    if (p1.length || s1.length) x.mus = { p: p1, s: s1 }; else delete x.mus;
+    const hw = howTo({ lib: x.lib, img: $('#eI').value }), A = $('#eA').value.trim(), B = $('#eB').value.trim();
+    Object.assign(x, { pt: $('#eN').value.trim() || 'Exercício', s: Math.max(1, Math.min(10, +$('#eS').value || 3)), r: $('#eR').value.trim() || '12', load: $('#eL').value.trim(), rest: $('#eT').value.trim(), eq: $('#eQ').value.trim(), obs: $('#eO').value.trim(), img: $('#eI').value, cues: $('#eC').value.split('\n').map(t => t.trim()).filter(Boolean) });
+    if (A && A !== hw.a) x.a = A; else delete x.a; if (B && B !== hw.b) x.b = B; else delete x.b;
+    if (!x.rest) delete x.rest;
+    if (isNew) w.ex.push(x); saveFicha(); closeSheet(); toast(isNew ? 'Exercício criado' : 'Ficha salva'); after?.(); };
+  document.querySelectorAll('#eMus button,#eMus2 button').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  $('#eI').onchange = () => { const a = IMG_MUS[$('#eI').value]; if (!a) return; document.querySelectorAll('#eMus button').forEach(b => b.classList.toggle('on', a[0].includes(b.dataset.mu))); document.querySelectorAll('#eMus2 button').forEach(b => b.classList.toggle('on', a[1].includes(b.dataset.mu))); };
   $('#eDel') && ($('#eDel').onclick = () => { const b = $('#eDel'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Toque de novo para remover'; return; } w.ex = w.ex.filter(y => y.id !== x.id); saveFicha(); closeSheet(); toast('Exercício removido'); after?.(); });
 }
 
