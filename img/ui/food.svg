@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+<circle cx="250" cy="170" r="110" fill="#ffd2a8" opacity=".45"/>
+<ellipse cx="240" cy="236" rx="120" ry="16" fill="#000" opacity=".12"/>
+<path d="M120 160h240a120 80 0 0 1-240 0z" fill="#ffffff"/>
+<path d="M120 160h240" stroke="#f0e6dc" stroke-width="6"/>
+<ellipse cx="240" cy="158" rx="116" ry="22" fill="#fff6ee"/>
+<ellipse cx="190" cy="150" rx="46" ry="16" fill="#f7f3ea"/>
+<g fill="#ffffff"><circle cx="175" cy="146" r="5"/><circle cx="190" cy="142" r="5"/><circle cx="205" cy="148" r="5"/></g>
+<path d="M240 140c20-14 52-12 66 4-14 10-48 12-66-4z" fill="#c8732b"/>
+<path d="M250 140l40 0" stroke="#9e5519" stroke-width="3" stroke-linecap="round"/>
+<circle cx="296" cy="158" r="14" fill="#3aa860"/><circle cx="310" cy="150" r="10" fill="#4cc174"/>
+<circle cx="230" cy="162" r="9" fill="#e84a2a"/><circle cx="214" cy="166" r="7" fill="#fc4c02"/>
+<ellipse cx="160" cy="162" rx="16" ry="8" fill="#5b3a29"/>
+<path d="M330 60v70M342 60v70M336 60v130" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+<path d="M370 60c-14 14-14 46 0 60v70" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none"/>
+</svg>
