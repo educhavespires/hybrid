@@ -19,9 +19,69 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>
+/* Medida real da tela antes de qualquer coisa aparecer (iPhone instalado informa altura menor). */
+(function(){var d=document.documentElement;d.style.background='#0f1012';
+ var sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
+ if(sa){var p=innerHeight>=innerWidth,H=p?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width);d.classList.add('sa');d.style.setProperty('--apph',H+'px');}
+ window.__splash0=Date.now();})();
+</script>
 </head>
 <body>
-<div id="boot" class="boot"><svg class="hlogo lg-boot" viewBox="0 0 512 512" width="120" height="120" aria-hidden="true"><defs><linearGradient id="hglg-boot" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a1f"/><stop offset="1" stop-color="#e63e00"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#hglg-boot)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M150 118v276M362 118v276" stroke-width="56"/><path class="ecg-base" d="M150 262h52l30-62 46 124 30-62h54" stroke-width="34" pathLength="100"/><path class="ecg-run" d="M150 262h52l30-62 46 124 30-62h54" stroke-width="34" pathLength="100"/></g></svg><div class="boot-name">Hybrid</div></div>
+<div id="boot" class="boot" aria-label="Hybrid">
+  <div class="boot-glow"></div>
+  <canvas id="ecgC" class="boot-ecg" aria-hidden="true"></canvas>
+  <div class="boot-center">
+    <div class="boot-ring" id="bootRing"></div>
+    <div class="boot-logo" id="bootLogo"><svg viewBox="0 0 512 512" width="124" height="124" aria-hidden="true"><defs><linearGradient id="hgb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a1f"/><stop offset="1" stop-color="#e63e00"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#hgb)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M150 118v276M362 118v276" stroke-width="56"/><path d="M150 262h52l30-62 46 124 30-62h54" stroke-width="34" opacity=".55"/><path id="bootGlow" d="M150 262h52l30-62 46 124 30-62h54" stroke-width="70" opacity="0" stroke="#ffd2b8"/><path id="bootHot" d="M150 262h52l30-62 46 124 30-62h54" stroke-width="34" opacity="0"/></g></svg></div>
+  </div>
+  <div class="boot-txt"><div class="boot-name">HYBRID</div><div class="boot-sub">Força + Corrida</div></div>
+</div>
+<script>
+/* Abertura: monitor cardíaco desenhado com canvas + pulsos do logo (funciona igual no iPhone e no Android). */
+(function(){
+ var boot=document.getElementById('boot'),cv=document.getElementById('ecgC'),logo=document.getElementById('bootLogo'),ring=document.getElementById('bootRing'),hot=document.getElementById('bootHot'),glow=document.getElementById('bootGlow');
+ var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ window.__splashHide=function(){if(!boot||boot.classList.contains('out'))return;boot.classList.add('out');setTimeout(function(){boot.hidden=true;window.__splashOn=false;document.documentElement.style.background='';},450);};
+ setTimeout(window.__splashHide,4000); /* nunca passa de 4 s */
+ window.__splashOn=true;
+ if(reduce||!cv.getContext){hot.setAttribute('opacity','1');return;}
+ var ctx=cv.getContext('2d'),W=0,H=0,dpr=Math.min(window.devicePixelRatio||1,3);
+ function size(){W=window.innerWidth;H=160;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);}
+ size();window.addEventListener('resize',size);
+ /* forma da onda (0..1 na largura): ondas P, QRS e T de cada lado do logo */
+ function bump(x,c,w,a){var d=(x-c)/w;return Math.abs(d)>1?0:a*(Math.cos(d*Math.PI)+1)/2;}
+ function qrs(x,c){var d=x-c;if(d<-.03||d>.035)return 0;if(d<-.015)return(-.015-d)/.015*-.12+0;if(d<0)return -.12+(d+.015)/.015*1.12;if(d<.018)return 1-(d)/.018*1.45;return -.45+(d-.018)/.017*.45;}
+ function wave(x){return bump(x,.12,.035,.12)+qrs(x,.2)+bump(x,.3,.05,.2)+bump(x,.7,.05,.2)+qrs(x,.8)+bump(x,.88,.035,.12);}
+ var PER=1000,t0=performance.now(),lastBeat=-1,TRAIL=.55;
+ function Y(x){return H/2-wave(x)*H*.42;}
+ function frame(now){
+  if(!window.__splashOn)return;
+  var t=now-t0,k=Math.floor(t/PER),ph=(t%PER)/PER;
+  ctx.clearRect(0,0,W,H);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  var step=2/W,start=Math.max(0,ph-TRAIL);
+  /* rastro do ciclo anterior apagando no fim da tela */
+  if(ph<TRAIL&&k>0){for(var x=1-(TRAIL-ph);x<1;x+=step){var a=1-((ph+1-x)/TRAIL);seg(x,a);}}
+  for(var x2=start;x2<ph;x2+=step){var a2=1-((ph-x2)/TRAIL);seg(x2,a2);}
+  /* ponto brilhante */
+  ctx.save();ctx.shadowColor='#ff6a1f';ctx.shadowBlur=18;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ph*W,Y(ph),3.6,0,7);ctx.fill();ctx.restore();
+  /* batida do logo quando o ponto passa pelo centro */
+  var beatId=k*2+(ph>=.5?1:0);
+  if(ph>=.5&&beatId!==lastBeat){lastBeat=beatId;beat();}
+  requestAnimationFrame(frame);
+ }
+ function seg(x,a){if(a<=0)return;ctx.strokeStyle='rgba(255,106,31,'+(a*.95).toFixed(3)+')';ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(x*W,Y(x));ctx.lineTo((x+2/W)*W,Y(x+2/W));ctx.stroke();}
+ function beat(){
+  if(logo.animate){
+   logo.animate([{transform:'scale(1)'},{transform:'scale(1.08)',offset:.15},{transform:'scale(.98)',offset:.32},{transform:'scale(1.04)',offset:.48},{transform:'scale(1)'}],{duration:620,easing:'ease-out'});
+   ring.animate([{transform:'scale(.9)',opacity:.75},{transform:'scale(2.8)',opacity:0}],{duration:950,easing:'cubic-bezier(.2,.7,.3,1)'});
+  }
+  var s=performance.now();(function fade(n){var p=Math.min(1,(n-s)/650),v=p<.12?p/.12:1-(p-.12)/.88;hot.setAttribute('opacity',v.toFixed(3));glow.setAttribute('opacity',(v*.35).toFixed(3));if(p<1&&window.__splashOn)requestAnimationFrame(fade);})(s);
+ }
+ requestAnimationFrame(frame);
+})();
+</script>
 
 <!-- Login -->
 <section id="auth" class="auth" hidden>
