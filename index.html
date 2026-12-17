@@ -21,7 +21,7 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>
 /* Medida real da tela antes de qualquer coisa aparecer (iPhone instalado informa altura menor). */
-(function(){var d=document.documentElement;d.style.background='#0f1012';
+(function(){var d=document.documentElement;d.classList.add('splash');
  var sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
  if(sa){var p=innerHeight>=innerWidth,H=p?Math.max(screen.height,screen.width):Math.min(screen.height,screen.width);d.classList.add('sa');d.style.setProperty('--apph',H+'px');}
  window.__splash0=Date.now();})();
@@ -42,7 +42,7 @@
 (function(){
  var boot=document.getElementById('boot'),cv=document.getElementById('ecgC'),logo=document.getElementById('bootLogo'),ring=document.getElementById('bootRing'),hot=document.getElementById('bootHot'),glow=document.getElementById('bootGlow');
  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- window.__splashHide=function(){if(!boot||boot.classList.contains('out'))return;boot.classList.add('out');setTimeout(function(){boot.hidden=true;window.__splashOn=false;document.documentElement.style.background='';},450);};
+ window.__splashHide=function(){if(!boot||boot.classList.contains('out'))return;boot.classList.add('out');setTimeout(function(){boot.hidden=true;window.__splashOn=false;document.documentElement.classList.remove('splash');},450);};
  setTimeout(window.__splashHide,4000); /* nunca passa de 4 s */
  window.__splashOn=true;
  if(!cv.getContext){hot.setAttribute('opacity','1');return;}
