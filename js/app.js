@@ -34,7 +34,15 @@ sel.setHours(0, 0, 0, 0);
 
 /* ================= BOOT / AUTH ================= */
 async function boot() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // atualização automática: busca versão nova ao abrir e ao voltar pro app, e recarrega uma vez
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update().catch(() => {}));
+    }).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || R.on) return; reloaded = true; location.reload(); });
+  }
   const { data: { session } } = await sb.auth.getSession();
   $('#boot').hidden = true;
   if (!session) return showAuth();
@@ -129,7 +137,7 @@ function offerBio() {
 }
 
 /* ================= NAVEGAÇÃO ================= */
-const TITLES = { today: 'Hoje', ficha: 'Ficha', acts: 'Atividades', food: 'Comida', coach: 'Coach', plan: 'Plano' };
+const TITLES = { today: 'Hoje', ficha: 'Ficha', acts: 'Atividades', food: 'Comida', coach: 'Bia', plan: 'Plano' };
 function go(v) {
   if (v === 'record') return openRecorder();
   if (!TITLES[v]) v = 'today';
@@ -288,7 +296,7 @@ function openExercise(p, id) {
   const code = e.from ? e.from.code : p.code, fid = e.from ? e.from.id : e.id;
   const [mp, ms] = musclesOf(e);
   openSheet(`<div class="vtabs"><button class="on" data-vt="3d">Músculos 3D</button>${e.img ? '<button data-vt="ph">Como fazer</button>' : ''}</div>
-  <div class="b3d" id="b3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para girar · pinça para zoom</span></div>
+  <div class="b3d" id="b3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para os lados para girar</span></div>
   ${e.img ? `<div class="demo" id="phView" hidden><img src="${exImg(e, 0)}" alt="Posição inicial: ${esc(e.pt)}"><img class="b" src="${exImg(e, 1)}" alt="Posição final"><span class="lbl">Início ⇄ fim</span></div>` : ''}
   ${musLegend(mp, ms)}
   <h2 class="disp" style="font-size:30px;margin-top:14px">${esc(e.pt)}</h2><p class="muted">${esc(e.en || '')}</p>
@@ -321,9 +329,19 @@ $('#timerSkip').onclick = () => { clearInterval(tInt); $('#timer').hidden = true
 function beep() { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); o.stop(a.currentTime + .25); } catch {} }
 
 /* ================= SHEET ================= */
-function openSheet(html) { if (sheet3d) { sheet3d.dispose(); sheet3d = null; } $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheetBg').hidden = false; }
+function openSheet(html) { if (sheet3d) { sheet3d.dispose(); sheet3d = null; } $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; $('#sheetBg').hidden = false; $('#sheet').scrollTop = 0; }
 function closeSheet() { $('#sheet').hidden = true; $('#sheetBg').hidden = true; if (sheet3d) { sheet3d.dispose(); sheet3d = null; } }
 $('#sheetBg').onclick = closeSheet;
+$('#sheetX').onclick = closeSheet;
+// arrastar pra baixo fecha a janela
+{ let y0 = null, dy = 0; const sh = $('#sheet');
+  const start = e => { if (sh.scrollTop > 0 && !e.target.closest('#sheetTop')) return; if (e.target.closest('.b3d,input,textarea,select')) return; y0 = e.touches[0].clientY; dy = 0; sh.classList.add('drag'); };
+  const move = e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0) { sh.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); } };
+  const end = () => { if (y0 == null) return; sh.classList.remove('drag'); sh.style.transform = ''; if (dy > 90) closeSheet(); y0 = null; };
+  sh.addEventListener('touchstart', start, { passive: true }); sh.addEventListener('touchmove', move, { passive: false }); sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end); }
+// bloqueia zoom da página (pinça e duplo toque) no iPhone
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+// duplo toque: bloqueado por touch-action: manipulation no CSS
 addEventListener('keydown', e => e.key === 'Escape' && closeSheet());
 
 /* ================= PLANO ================= */
@@ -504,13 +522,13 @@ function md(t) {
 async function renderCoach() {
   if (!chat) { $('#v-coach').innerHTML = '<p class="muted">Carregando…</p>'; await loadChat(); }
   const q = ['O que treino hoje e como?', 'Minha última corrida foi boa?', 'Monte um lanche com 30 g de proteína', 'Como evitar dor na canela?', 'Estou cansado, adapto o treino?'];
-  $('#v-coach').innerHTML = `<div class="card coach-hero"><img src="img/ui/coach.svg" alt=""><div><h3 style="font-weight:800;font-size:18px">Seu coach Hybrid</h3><p class="muted" style="font-size:14px">Ele conhece seu plano, seus treinos e suas corridas. Pergunte sobre treino, alimentação, receitas e recuperação.</p></div></div>
+  $('#v-coach').innerHTML = `<div class="card coach-hero"><img src="img/ui/bia-coach.webp" alt="Bia"><div><h3 style="font-weight:800;font-size:18px">Bia · sua coach Hybrid</h3><p class="muted" style="font-size:14px">Ela conhece seu plano, seus treinos e suas corridas. Pergunte sobre treino, alimentação, receitas e recuperação.</p></div></div>
   <div class="quick">${q.map(x => `<button>${esc(x)}</button>`).join('')}</div>
-  <div class="chat" id="chat" style="margin-top:12px">${chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${m.role === 'user' ? esc(m.content) : md(m.content)}</div>`).join('')}</div>`;
+  <div class="chat" id="chat" style="margin-top:12px">${chat.map(m => m.role === 'user' ? `<div class="msg u">${esc(m.content)}</div>` : biaMsg(md(m.content))).join('')}</div>`;
   document.querySelectorAll('.quick button').forEach(b => b.onclick = () => askCoach(b.textContent));
   if (!$('#coachComposer')) {
     const c = document.createElement('div'); c.className = 'composer'; c.id = 'coachComposer';
-    c.innerHTML = `<form><input id="coachIn" placeholder="Pergunte ao coach…" autocomplete="off" aria-label="Mensagem"><button aria-label="Enviar">${ICON.send}</button></form>`;
+    c.innerHTML = `<form><input id="coachIn" placeholder="Pergunte à Bia…" autocomplete="off" aria-label="Mensagem"><button aria-label="Enviar">${ICON.send}</button></form>`;
     $('#app').appendChild(c); c.querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('#coachIn').value.trim(); if (v) { $('#coachIn').value = ''; askCoach(v); } };
   }
   $('#coachComposer').hidden = false;
@@ -527,13 +545,13 @@ async function askCoach(text) {
   if (view !== 'coach') go('coach');
   if (!chat) await loadChat();
   chat.push({ role: 'user', content: text });
-  const box = $('#chat'); box.insertAdjacentHTML('beforeend', `<div class="msg u">${esc(text)}</div><div class="msg a typing" id="typing">Pensando…</div>`); VW().scrollTo(0, VW().scrollHeight);
+  const box = $('#chat'); box.insertAdjacentHTML('beforeend', `<div class="msg u">${esc(text)}</div><div class="msg-a" id="typing"><img src="img/ui/bia-avatar.webp" alt=""><div class="msg a typing">Bia está digitando…</div></div>`); VW().scrollTo(0, VW().scrollHeight);
   sb.from('chat').insert({ user_id: user.id, role: 'user', content: text });
   const { data, error } = await sb.functions.invoke('coach', { body: { messages: chat.slice(-16), context: context() } });
   $('#typing')?.remove();
-  const ans = error ? 'Não consegui falar com o coach agora. Verifique a conexão e tente de novo.' : data?.text || 'Sem resposta.';
+  const ans = error ? 'Não consegui responder agora. Verifique a conexão e tente de novo.' : data?.text || 'Sem resposta.';
   if (!error) { chat.push({ role: 'assistant', content: ans }); sb.from('chat').insert({ user_id: user.id, role: 'assistant', content: ans }); }
-  box.insertAdjacentHTML('beforeend', `<div class="msg a">${md(ans)}</div>`); VW().scrollTo(0, VW().scrollHeight);
+  box.insertAdjacentHTML('beforeend', biaMsg(md(ans))); VW().scrollTo(0, VW().scrollHeight);
 }
 
 /* ================= PERFIL / NOTIFICAÇÕES ================= */
@@ -584,7 +602,7 @@ function renderFicha() {
   $('#v-ficha').innerHTML = `<div class="seg big">${Object.entries(ficha).map(([k, x]) => `<button data-f="${k}" class="${k === fichaSel ? 'on' : ''}"><b>${k}</b><small>${esc(x.title)}</small></button>`).join('')}</div>
   <div class="card fh"><div class="grow"><h2 class="disp" style="font-size:28px">${esc(w.full)}</h2><p class="muted">${esc(w.muscles)} · ${esc(w.dur)} · descanso ${esc(w.rest)}</p>
   ${isToday ? `<span class="chip ok" style="margin-top:8px">É o treino de hoje · ${done}/${w.ex.length} feitos</span>` : ''}</div><button class="btn sm" id="fHead" aria-label="Editar nome e descanso">${ICON.edit}</button></div>
-  <div class="card b3d-card"><div class="b3d tall" id="fb3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para girar em qualquer direção</span></div>${musLegend([...P], [...Q])}</div>
+  <div class="card b3d-card"><div class="b3d tall" id="fb3d"><div class="b3d-load">Carregando corpo 3D…</div><div class="b3d-ctl"><button data-side="front">Frente</button><button data-side="back">Costas</button></div><span class="b3d-hint">Arraste para os lados para girar</span></div>${musLegend([...P], [...Q])}</div>
   ${!isToday ? `<button class="btn primary block" id="fToday" style="margin-bottom:12px">${ICON.dumb} Treinar esta ficha hoje</button>` : ''}
   <div class="list">${w.ex.map((e, i) => { const ok = isToday && (c[e.id] || 0) >= (tp.ex.find(x => x.id === e.id)?.sets || e.s);
     return `<div class="frow ${ok ? 'done' : ''}"><button class="fth" data-fe="${e.id}"><img src="${exImg(e)}" alt="" loading="lazy"></button>
@@ -707,4 +725,5 @@ async function open3d(el, p, s, keep) {
   } catch (err) { const l = el.querySelector('.b3d-load'); if (l) l.textContent = 'Não foi possível carregar o 3D neste aparelho.'; }
 }
 
+const biaMsg = html => `<div class="msg-a"><img src="img/ui/bia-avatar.webp" alt=""><div class="msg a">${html}</div></div>`;
 boot();

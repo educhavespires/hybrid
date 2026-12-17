@@ -1,6 +1,5 @@
-// Hybrid — corpo 3D com grupos musculares (three.js + TrackballControls: gira livre em todos os eixos)
+// Hybrid — corpo 3D com grupos musculares (three.js; giro 360° só na horizontal)
 import * as THREE from 'three';
-import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 
 export const MUSCLES = {
   peitoral: 'Peitoral', deltoides: 'Ombros (deltoides)', biceps: 'Bíceps', triceps: 'Tríceps', antebraco: 'Antebraço',
@@ -71,12 +70,13 @@ export function mountBody(el, { primary = [], secondary = [], auto = true } = {}
   const ring2 = new THREE.Mesh(new THREE.RingGeometry(.52, .525, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .15, side: THREE.DoubleSide }));
   ring2.rotation.x = -Math.PI / 2; ring2.position.y = .002; body.add(ring2);
 
-  const controls = new TrackballControls(cam, renderer.domElement);
-  controls.rotateSpeed = 3.2; controls.zoomSpeed = 1.1; controls.noPan = true; controls.minDistance = 1.6; controls.maxDistance = 5.5; controls.dynamicDampingFactor = .12;
-  controls.target.set(0, 0, 0);
-  let spin = auto, t = 0, raf;
-  renderer.domElement.addEventListener('pointerdown', () => { spin = false; });
-
+  // arrastar com o dedo gira o corpo em volta do eixo vertical (com inércia)
+  let spin = auto, t = 0, raf, drag = null, vel = 0;
+  const cv = renderer.domElement; cv.style.touchAction = 'none';
+  cv.addEventListener('pointerdown', e => { spin = false; drag = { x: e.clientX }; vel = 0; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; drag.x = e.clientX; vel = dx * .012; body.rotation.y += vel; });
+  const up = () => { drag = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cam.lookAt(0, 0, 0);
   function paint(p, s) {
     const P = new Set(p), Q = new Set(s);
     for (const m of meshes) {
@@ -90,17 +90,17 @@ export function mountBody(el, { primary = [], secondary = [], auto = true } = {}
   paint(primary, secondary);
   function loop() {
     raf = requestAnimationFrame(loop); t += .016;
-    if (spin) body.rotation.y += .006;
+    if (spin) body.rotation.y += .006; else if (!drag && Math.abs(vel) > .0005) { body.rotation.y += vel; vel *= .94; }
     for (const m of meshes) if (m.userData.pulse) m.material.emissiveIntensity = .45 + Math.sin(t * 3) * .2;
-    controls.update(); renderer.render(scene, cam);
+    renderer.render(scene, cam);
   }
   loop();
-  const ro = new ResizeObserver(() => { renderer.setSize(W(), H()); cam.aspect = W() / H(); cam.updateProjectionMatrix(); controls.handleResize(); });
+  const ro = new ResizeObserver(() => { renderer.setSize(W(), H()); cam.aspect = W() / H(); cam.updateProjectionMatrix(); });
   ro.observe(el);
   return {
     update: (p, s) => paint(p, s),
-    reset: () => { controls.reset(); body.rotation.set(0, 0, 0); spin = true; },
-    view: side => { controls.reset(); body.rotation.set(0, side === 'back' ? Math.PI : 0, 0); spin = false; },
-    dispose: () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+    reset: () => { body.rotation.set(0, 0, 0); spin = true; },
+    view: side => { body.rotation.set(0, side === 'back' ? Math.PI : 0, 0); spin = false; vel = 0; },
+    dispose: () => { cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }
