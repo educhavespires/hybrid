@@ -431,3 +431,9 @@ html.splash,html.splash body{background:#0f1012!important}
 .howtxt p{margin:0;font-size:12px}
 #lL{max-height:52dvh;overflow-y:auto}
 #exF textarea{width:100%;font:inherit;border-radius:14px;border:1px solid var(--line);background:var(--surf2);color:inherit;padding:10px 12px;resize:vertical}
+
+/* escolha do coach (Bia ou Luca) */
+.cpick{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cpick button{display:grid;gap:8px;padding:8px 8px 12px;border-radius:20px;background:var(--surf2);border:2px solid transparent;color:inherit;font:800 20px/1 'Barlow Condensed',var(--disp),sans-serif}
+.cpick button.on{border-color:var(--or);color:var(--or)}
+.cpick img{width:100%;aspect-ratio:3/4;object-fit:cover;object-position:center 15%;border-radius:14px;background:#e9e9e6}
