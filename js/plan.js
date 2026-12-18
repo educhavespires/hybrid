@@ -70,7 +70,10 @@ const toLocal = s => { const [y, m, d] = s.split('-').map(Number); return new Da
 export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const IMG_LIB = [['bench','Supino reto'],['incdb','Supino inclinado halteres'],['incbb','Supino inclinado barra'],['pecdeck','Crucifixo máquina'],['dbpress','Desenvolvimento'],['lateral','Elevação lateral'],['rope','Tríceps corda'],['pushdown','Tríceps polia'],['ohtri','Tríceps acima da cabeça'],['pulldown','Puxada frontal'],['cablerow','Remada baixa'],['machrow','Remada máquina'],['dbrow','Remada unilateral'],['facepull','Face pull'],['bbcurl','Rosca direta'],['hammer','Rosca martelo'],['revcurl','Rosca inversa'],['preacher','Rosca Scott'],['altcurl','Rosca alternada'],['legpress','Leg press'],['rdl','Stiff'],['stepup','Step up'],['legcurl','Mesa flexora'],['abductor','Abdutora'],['calf','Panturrilha'],['tibialis','Elevação tibial'],['cablecrunch','Abdominal polia'],['revcrunch','Abdominal reverso'],['plank','Prancha']];
-export const exImg = (e, n = 0) => e?.img ? `img/ex/${e.img}-${n}.webp` : 'img/ui/ex-generic.svg';
+// sufixo das fotos do personagem escolhido: '' = Bia, '-m' = Luca
+let IMG_SUF = '';
+export const setImgSuffix = s => { IMG_SUF = s || ''; };
+export const exImg = (e, n = 0) => e?.img ? `img/ex/${e.img}${IMG_SUF}-${n}.webp` : 'img/ui/ex-generic.svg';
 
 // opts: { ficha, force: 'A'|'B'|'C'|'D' (treinar outra ficha neste dia), extra: [{d, id, code}] }
 export function dayPlan(date, start = START, opts = {}) {

@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY, STRAVA_CLIENT_ID } from './config.js';
-import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg, IMG_MUS, musclesOf, howTo } from './plan.js';
+import { dayPlan, menu, RUNS, PACES, WEEKS, START, dayKey, WORKOUTS, IMG_LIB, exImg, IMG_MUS, musclesOf, howTo, setImgSuffix } from './plan.js';
 import { LIB, LIB_BY, GROUPS } from './library.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -127,12 +127,15 @@ async function loadActs() {
 async function start() {
   $('#app').hidden = false;
   await loadProfile();
+  applyCoach();
   $('#avatarTxt').textContent = (profile.name || user.email || 'E')[0].toUpperCase();
   await Promise.all([loadChecks(), loadActs()]);
   const live = ls.get('hy-live-run'); if (live && live.distance_m > 100) { ls.set('hy-pending-run', live); } localStorage.removeItem('hy-live-run');
   const pend = ls.get('hy-pending-run'); if (pend) await saveRun(pend, true);
   go(location.hash.slice(1) || 'today');
   stravaAfterLogin();
+  if (!coachKey()) { setTimeout(() => pickCoach(true), 400); return; } // primeiro login: escolher Bia ou Luca
+  if (!profile.coach) sb.from('profiles').update({ coach: coachKey() }).eq('id', user.id).then(() => {});
   if (!ls.get('hy-bio-asked') && await bioAvailable()) { ls.set('hy-bio-asked', 1); setTimeout(offerBio, 1200); }
 }
 function offerBio() {
@@ -143,7 +146,32 @@ function offerBio() {
 }
 
 /* ================= NAVEGAÇÃO ================= */
-const TITLES = { today: 'Hoje', ficha: 'Ficha', acts: 'Atividades', food: 'Comida', coach: 'Bia', plan: 'Plano' };
+const TITLES = { today: 'Hoje', ficha: 'Ficha', acts: 'Atividades', food: 'Comida', coach: 'Coach', plan: 'Plano' };
+/* Personagem do coach: Bia ou Luca */
+const COACHES = {
+  bia: { name: 'Bia', ela: 'Ela', a: 'a', sua: 'sua', avatar: 'img/ui/bia-avatar.webp', photo: 'img/ui/bia-coach.webp', full: 'img/ui/bia-full.webp', suf: '' },
+  luca: { name: 'Luca', ela: 'Ele', a: 'o', sua: 'seu', avatar: 'img/ui/luca-avatar.webp', photo: 'img/ui/luca-coach.webp', full: 'img/ui/luca-full.webp', suf: '-m' },
+};
+const coachKey = () => { const k = profile?.coach || (() => { try { return localStorage.getItem('hy-coach'); } catch (_) { return null; } })(); return COACHES[k] ? k : null; };
+const CO = () => COACHES[coachKey() || 'bia'];
+function applyCoach() {
+  const c = CO(); setImgSuffix(c.suf); TITLES.coach = c.name;
+  const b = $('#openCoach img'); if (b) b.src = c.avatar;
+  $('#openCoach')?.setAttribute('aria-label', `Falar com ${c.a} ${c.name}, ${c.sua} coach`);
+}
+function pickCoach(first) {
+  const cur = coachKey();
+  openSheet(`<h2 class="disp" style="font-size:30px">${first ? 'Quem vai te treinar?' : 'Seu coach'}</h2>
+  <p class="muted" style="margin:4px 0 14px">${first ? 'Escolha quem aparece nos exercícios e conversa com você no Coach. Dá para trocar depois no seu perfil.' : 'Muda as fotos dos exercícios e quem responde no Coach.'}</p>
+  <div class="cpick">${Object.entries(COACHES).map(([k, c]) => `<button data-co="${k}" class="${k === cur ? 'on' : ''}"><img src="${c.full}" alt="${c.name}"><b>${c.name}</b></button>`).join('')}</div>`);
+  if (first) { const x = $('#sheetX'); if (x) x.hidden = true; }
+  document.querySelectorAll('.cpick [data-co]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.co; try { localStorage.setItem('hy-coach', k); } catch (_) {}
+    profile.coach = k; applyCoach(); const x = $('#sheetX'); if (x) x.hidden = false;
+    closeSheet(); vibrate(15); toast(`${COACHES[k].name} é ${COACHES[k].a === 'a' ? 'sua coach' : 'seu coach'} agora`);
+    go(view); const { error } = await sb.from('profiles').update({ coach: k }).eq('id', user.id); if (error) console.warn(error);
+  });
+}
 function go(v) {
   if (v === 'record') return openRecorder();
   if (!TITLES[v]) v = 'today';
@@ -291,6 +319,7 @@ function addPend(list) {
 }
 function quickCards() {
   return `<div class="sec-h"><h2>Atalhos</h2></div><div class="list">
+  <button class="li" id="tCoach"><div class="grow"><b>Coach</b><small>Quem aparece nos exercícios e conversa com você</small></div><span class="muted">${CO().name}</span> ›</button>
   <button class="li" id="t3d"><div class="grow"><b>Boneco 3D</b><small>Visual do corpo que mostra os músculos</small></div><span class="muted" id="t3dName">${BODY_STYLES[cur3d()] || 'Manequim'}</span> ›</button>
   <button class="li" data-go="plan">${ICON.bolt}<div class="grow"><b>Plano completo</b><small>16 semanas até os 21 km</small></div>›</button>
   <button class="li" data-go="food">${ICON.dumb}<div class="grow"><b>Cardápio do dia</b><small>Refeições com quantidades</small></div>›</button>
@@ -529,13 +558,13 @@ function md(t) {
 async function renderCoach() {
   if (!chat) { $('#v-coach').innerHTML = '<p class="muted">Carregando…</p>'; await loadChat(); }
   const q = ['O que treino hoje e como?', 'Minha última corrida foi boa?', 'Monte um lanche com 30 g de proteína', 'Como evitar dor na canela?', 'Estou cansado, adapto o treino?'];
-  $('#v-coach').innerHTML = `<div class="card coach-hero"><img src="img/ui/bia-coach.webp" alt="Bia"><div><h3 style="font-weight:800;font-size:18px">Bia · sua coach Hybrid</h3><p class="muted" style="font-size:14px">Ela conhece seu plano, seus treinos e suas corridas. Pergunte sobre treino, alimentação, receitas e recuperação.</p></div></div>
+  $('#v-coach').innerHTML = `<div class="card coach-hero"><img src="${CO().photo}" alt="${CO().name}"><div><h3 style="font-weight:800;font-size:18px">${CO().name} · ${CO().sua} coach Hybrid</h3><p class="muted" style="font-size:14px">${CO().ela} conhece seu plano, seus treinos e suas corridas. Pergunte sobre treino, alimentação, receitas e recuperação.</p></div></div>
   <div class="quick">${q.map(x => `<button>${esc(x)}</button>`).join('')}</div>
   <div class="chat" id="chat" style="margin-top:12px">${chat.map(m => m.role === 'user' ? `<div class="msg u">${esc(m.content)}</div>` : biaMsg(md(m.content))).join('')}</div>`;
   document.querySelectorAll('.quick button').forEach(b => b.onclick = () => askCoach(b.textContent));
   if (!$('#coachComposer')) {
     const c = document.createElement('div'); c.className = 'composer'; c.id = 'coachComposer';
-    c.innerHTML = `<form><input id="coachIn" placeholder="Pergunte à Bia…" autocomplete="off" aria-label="Mensagem"><button aria-label="Enviar">${ICON.send}</button></form>`;
+    c.innerHTML = `<form><input id="coachIn" placeholder="Pergunte ${CO().a === 'a' ? 'à' : 'ao'} ${CO().name}…" autocomplete="off" aria-label="Mensagem"><button aria-label="Enviar">${ICON.send}</button></form>`;
     $('#app').appendChild(c); c.querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('#coachIn').value.trim(); if (v) { $('#coachIn').value = ''; askCoach(v); } };
   }
   $('#coachComposer').hidden = false;
@@ -552,9 +581,9 @@ async function askCoach(text) {
   if (view !== 'coach') go('coach');
   if (!chat) await loadChat();
   chat.push({ role: 'user', content: text });
-  const box = $('#chat'); box.insertAdjacentHTML('beforeend', `<div class="msg u">${esc(text)}</div><div class="msg-a" id="typing"><img src="img/ui/bia-avatar.webp" alt=""><div class="msg a typing">Bia está digitando…</div></div>`); VW().scrollTo(0, VW().scrollHeight);
+  const box = $('#chat'); box.insertAdjacentHTML('beforeend', `<div class="msg u">${esc(text)}</div><div class="msg-a" id="typing"><img src="${CO().avatar}" alt=""><div class="msg a typing">${CO().name} está digitando…</div></div>`); VW().scrollTo(0, VW().scrollHeight);
   sb.from('chat').insert({ user_id: user.id, role: 'user', content: text });
-  const { data, error } = await sb.functions.invoke('coach', { body: { messages: chat.slice(-16), context: context() } });
+  const { data, error } = await sb.functions.invoke('coach', { body: { messages: chat.slice(-16), context: context(), coach: coachKey() || 'bia' } });
   $('#typing')?.remove();
   const ans = error ? 'Não consegui responder agora. Verifique a conexão e tente de novo.' : data?.text || 'Sem resposta.';
   if (!error) { chat.push({ role: 'assistant', content: ans }); sb.from('chat').insert({ user_id: user.id, role: 'assistant', content: ans }); }
@@ -597,6 +626,7 @@ async function openProfile() {
   $('#tPush').onclick = async () => { const s = $('#tPush .sw'); if (s.classList.contains('on')) { await pushDisable(); s.classList.remove('on'); } else if (await pushEnable()) s.classList.add('on'); };
   $('#tBio') && ($('#tBio').onclick = async () => { const s = $('#tBio .sw'); if (s.classList.contains('on')) { localStorage.removeItem('hy-bio'); s.classList.remove('on'); toast('Face ID desativado'); } else { try { await bioEnable(); s.classList.add('on'); toast('Face ID ativado'); } catch { toast('Não foi possível ativar'); } } });
   $('#t3d').onclick = pick3d;
+  $('#tCoach').onclick = () => pickCoach(false);
   document.querySelectorAll('#sheet [data-go]').forEach(b => b.onclick = () => { closeSheet(); go(b.dataset.go); });
   $('#logout').onclick = async () => { await sb.auth.signOut(); localStorage.removeItem('hy-bio'); sessionStorage.clear(); location.reload(); };
 }
@@ -785,7 +815,7 @@ async function open3d(el, p, s, keep) {
   } catch (err) { const l = el.querySelector('.b3d-load'); if (l) l.textContent = 'Não foi possível carregar o 3D neste aparelho.'; }
 }
 
-const biaMsg = html => `<div class="msg-a"><img src="img/ui/bia-avatar.webp" alt=""><div class="msg a">${html}</div></div>`;
+const biaMsg = html => `<div class="msg-a"><img src="${CO().avatar}" alt=""><div class="msg a">${html}</div></div>`;
 // iPhone instalado: o iOS às vezes informa uma altura menor que a tela de verdade e sobra uma faixa embaixo.
 // No app instalado, a altura do app passa a ser a altura física da tela.
 function vfix() {
